@@ -24,14 +24,15 @@ import type {
   TabId,
   WhatsAppTemplate,
 } from './types.ts';
-import {extractFirstUrl, haversineMeters, isGoogleMapsUrl, parseCoordinatesInput} from './utils/geo.ts';
+import {extractFirstUrl, fetchRouteLegEstimates, haversineMeters, isGoogleMapsUrl, parseCoordinatesInput} from './utils/geo.ts';
 import {collectionsFromRoutes} from './utils/collections.ts';
 
 const THIAGO_USER_ID = '1e5dc7d4-d1a1-47c4-b06b-21b2021b77ec';
 const GEO_POSITION_CACHE_KEY = 'rota-italik:last-position:v1';
 const GEO_POSITION_CACHE_MAX_AGE = 30 * 60 * 1000;
 
-const RouteDetailView = lazy(() => import('./components/RouteDetailView.tsx')
+const loadRouteDetailView = () => import('./components/RouteDetailView.tsx');
+const RouteDetailView = lazy(() => loadRouteDetailView()
   .then((module) => ({default: module.RouteDetailView})));
 const ReportsView = lazy(() => import('./components/ReportsView.tsx')
   .then((module) => ({default: module.ReportsView})));
@@ -110,6 +111,8 @@ export default function App() {
   const [webhookStatus, setWebhookStatus] = useState<WebhookDispatchStatus | null>(null);
   const [webhookPanelOpen, setWebhookPanelOpen] = useState(false);
   const [completionToConfirm, setCompletionToConfirm] = useState<{routeId: string; stopId: string; name: string; returnDurationSec?: number; step: 'notice' | 'destination'} | null>(null);
+  const [finalDestinationSaving, setFinalDestinationSaving] = useState(false);
+  const finalDestinationEstimateRef = useRef(new Map<string, Promise<number | undefined>>());
   const syncingRef = useRef(false);
   const syncAgainRef = useRef(false);
 
@@ -132,7 +135,7 @@ export default function App() {
       setWebhookStatus(readWebhookStatus(id));
       setPendingCount(readOffline(id)?.pending.length || 0);
       if (navigator.onLine) {
-        setDataError(error instanceof Error ? `Sincronização pendente: ${error.message}` : 'Sincronização pendente.');
+        setDataError(error instanceof Error ? `Sincroniza��o pendente: ${error.message}` : 'Sincroniza��o pendente.');
       }
     } finally {
       syncingRef.current = false;
@@ -202,9 +205,15 @@ export default function App() {
     if (navigator.onLine) {
       void syncOfflineData(userId);
     } else if (!snapshot) {
-      setDataError('Conecte-se à internet uma vez para carregar suas rotas neste aparelho.');
+      setDataError('Conecte-se � internet uma vez para carregar suas rotas neste aparelho.');
     }
   }, [userId, syncOfflineData]);
+
+  useEffect(() => {
+    if (!userId) return;
+    const timer = window.setTimeout(() => {void loadRouteDetailView();}, 150);
+    return () => window.clearTimeout(timer);
+  }, [userId]);
 
   useEffect(() => {
     if (isOnline && userId && authReady) void syncOfflineData(userId);
@@ -246,7 +255,7 @@ export default function App() {
   }, [userId, syncOfflineData]);
 
   const commitChange = useCallback(async (nextData: AppData, change: PendingChange) => {
-    if (!userId || !profile) throw new Error('Entre novamente para salvar alterações.');
+    if (!userId || !profile) throw new Error('Entre novamente para salvar altera��es.');
     const count = queueChange(userId, profile, nextData, change);
     setWebhookStatus(readWebhookStatus(userId));
     setRemote(nextData);
@@ -259,13 +268,13 @@ export default function App() {
   }, [userId, profile, syncOfflineData]);
 
   const reportError = (error: unknown) => {
-    setDataError(error instanceof Error ? error.message : 'Não foi possível salvar. Tente novamente.');
+    setDataError(error instanceof Error ? error.message : 'N�o foi poss�vel salvar. Tente novamente.');
   };
 
   const marmorarias = remote?.marmorarias || [];
   const routes = remote?.routes || [];
   const templates = remote?.templates || DEFAULT_WHATSAPP_TEMPLATES;
-  const currentUserName = profile?.display_name || 'Você';
+  const currentUserName = profile?.display_name || 'Voc�';
   const collections = useMemo(() => collectionsFromRoutes(routes, marmorarias), [routes, marmorarias]);
 
   const collectionCounts = useMemo(() => {
@@ -318,7 +327,7 @@ export default function App() {
   };
 
   const saveCustomerPhone = async (marmoraria: Marmoraria, phone: string) => {
-    if (!remote) throw new Error('Dados indisponíveis.');
+    if (!remote) throw new Error('Dados indispon�veis.');
     const updated = {...marmoraria, telefone: phone, updatedAt: new Date().toISOString()};
     await commitChange({
       ...remote,
@@ -420,7 +429,7 @@ export default function App() {
 
       setMarmModalCoords(null);
       setShareNotice(
-        'Não foi possível extrair as coordenadas automaticamente deste compartilhamento. Cole as coordenadas manualmente abaixo ou marque o ponto no mapa.'
+        'N�o foi poss�vel extrair as coordenadas automaticamente deste compartilhamento. Cole as coordenadas manualmente abaixo ou marque o ponto no mapa.'
       );
       setMarmModalOpen(true);
     };
@@ -439,7 +448,7 @@ export default function App() {
 
   const requestGeolocation = useCallback(() => {
     if (!('geolocation' in navigator)) {
-      setGeoError('Seu navegador não suporta geolocalização.');
+      setGeoError('Seu navegador n�o suporta geolocaliza��o.');
       setGeoDisconnected(true);
       return;
     }
@@ -468,8 +477,8 @@ export default function App() {
         setGeoDisconnected(true);
         setGeoChecking(false);
         setGeoError(error.code === 1
-          ? 'Permissão de localização bloqueada. Libere o acesso no navegador.'
-          : 'Não foi possível obter sua localização. Toque para tentar novamente.');
+          ? 'Permiss�o de localiza��o bloqueada. Libere o acesso no navegador.'
+          : 'N�o foi poss�vel obter sua localiza��o. Toque para tentar novamente.');
       },
       {enableHighAccuracy: true, maximumAge: 0, timeout: 12000}
     );
@@ -523,7 +532,7 @@ export default function App() {
         setGeoDisconnected(true);
         if (!geoRequestInFlightRef.current) setGeoChecking(false);
         setGeoError(error.code === 1
-          ? 'Permissão de localização bloqueada. Libere o acesso no navegador.'
+          ? 'Permiss�o de localiza��o bloqueada. Libere o acesso no navegador.'
           : 'GPS desconectado. Toque para reconectar.');
         if (error.code !== 1 && document.visibilityState === 'visible' &&
             !geoAutoRetryDoneRef.current && geoAutoRetryTimerRef.current === null) {
@@ -600,7 +609,7 @@ export default function App() {
     };
 
     try {
-      if (!remote) throw new Error('Dados indisponíveis.');
+      if (!remote) throw new Error('Dados indispon�veis.');
       await commitChange({...remote, routes: [newRoute, ...remote.routes]},
         {id: newChangeId(), kind: 'saveRoute', value: newRoute, previousStopIds: []});
     } catch (error) {reportError(error); return;}
@@ -617,7 +626,7 @@ export default function App() {
   const handleDeleteRoute = async (routeId: string) => {
     if (profile?.role !== 'admin') return;
     try {
-      if (!remote) throw new Error('Dados indisponíveis.');
+      if (!remote) throw new Error('Dados indispon�veis.');
       await commitChange({...remote, routes: remote.routes.filter((r) => r.id !== routeId)},
         {id: newChangeId(), kind: 'deleteRoute', value: routeId});
     } catch (error) {reportError(error); return;}
@@ -643,7 +652,7 @@ export default function App() {
     if (profile?.role !== 'admin') throw new Error('Somente um administrador pode excluir paradas.');
     const target = routes.find((route) => route.id === routeId);
     if (!target?.stops.some((stop) => stop.stopId === stopId)) {
-      throw new Error('Parada não encontrada. Abra a rota novamente.');
+      throw new Error('Parada n�o encontrada. Abra a rota novamente.');
     }
     const stops = target.stops.filter((stop) => stop.stopId !== stopId);
     const nextRoute: RoutePlan = {
@@ -655,7 +664,7 @@ export default function App() {
       updatedAt: new Date().toISOString(),
     };
     try {
-      if (!remote) throw new Error('Dados indisponíveis.');
+      if (!remote) throw new Error('Dados indispon�veis.');
       await commitChange({...remote, routes: remote.routes.map((route) => route.id === routeId ? nextRoute : route)},
         {id: newChangeId(), kind: 'saveRoute', value: nextRoute, previousStopIds: target.stops.map((stop) => stop.stopId)});
       if (target.currentDestinationStopId === stopId) {
@@ -669,7 +678,7 @@ export default function App() {
   };
 
   const handleApplyRouteStops = async (selectedMarmIds: string[]) => {
-    if (!activeRoute) throw new Error('Rota não encontrada. Abra a rota novamente.');
+    if (!activeRoute) throw new Error('Rota n�o encontrada. Abra a rota novamente.');
 
     const existingByMarmId = new Map<string, RouteStop>();
     activeRoute.stops.forEach((s) => existingByMarmId.set(s.marmorariaId, s));
@@ -711,7 +720,7 @@ export default function App() {
     };
     const previousStopIds = activeRoute.stops.map((stop) => stop.stopId);
     try {
-      if (!remote) throw new Error('Dados indisponíveis.');
+      if (!remote) throw new Error('Dados indispon�veis.');
       await commitChange({...remote, routes: remote.routes.map((route) => route.id === nextRoute.id ? nextRoute : route)},
         {id: newChangeId(), kind: 'saveRoute', value: nextRoute, previousStopIds});
       if (!nextRoute.currentDestinationStopId) {
@@ -863,7 +872,7 @@ export default function App() {
       s.stopId === stopId ? {...s, status, updatedAt: now} : s
     );
 
-    // Move concluída / não entregue to the end of the list; keep pending at top
+    // Move conclu�da / n�o entregue to the end of the list; keep pending at top
     const pending = updatedStops.filter((s) => s.status === 'pendente');
     const finished = updatedStops.filter((s) => s.status !== 'pendente');
 
@@ -911,11 +920,37 @@ export default function App() {
     handleUpdateStopStatus(routeId, stopId, status, false, undefined, returnDurationSec);
   };
 
+  const estimateFinalDestinationDuration = (
+    routeId: string,
+    stopId: string,
+    type: FinalDestinationType,
+  ): Promise<number | undefined> => {
+    const route = routes.find((item) => item.id === routeId);
+    const stop = route?.stops.find((item) => item.stopId === stopId);
+    const destination = type === 'home' ? home : company;
+    if (!stop || !destination) return Promise.resolve(undefined);
+
+    const key = [routeId, stopId, type, stop.lat, stop.lng, destination.lat, destination.lng].join(':');
+    const cached = finalDestinationEstimateRef.current.get(key);
+    if (cached) return cached;
+
+    const estimate = fetchRouteLegEstimates([
+      {lat: stop.lat, lng: stop.lng},
+      {lat: destination.lat, lng: destination.lng},
+    ]).then((result) => {
+      const duration = Math.round(result?.totalDurationSec ?? 0);
+      return duration > 0 ? duration : undefined;
+    });
+    finalDestinationEstimateRef.current.set(key, estimate);
+    return estimate;
+  };
+
   const confirmCompletion = (sendNotice: boolean) => {
     if (!completionToConfirm) return;
     const target = routes.find((route) => route.id === completionToConfirm.routeId);
     const isLastPending = target?.stops.filter((stop) => stop.status === 'pendente').length === 1;
     if (sendNotice && isLastPending && (company || home)) {
+      if (home) void estimateFinalDestinationDuration(completionToConfirm.routeId, completionToConfirm.stopId, 'home');
       setCompletionToConfirm({...completionToConfirm, step: 'destination'});
       return;
     }
@@ -924,11 +959,21 @@ export default function App() {
     setCompletionToConfirm(null);
   };
 
-  const confirmFinalDestination = (type: FinalDestinationType) => {
-    if (!completionToConfirm) return;
-    handleUpdateStopStatus(completionToConfirm.routeId, completionToConfirm.stopId, 'concluida', true,
-      undefined, type === 'factory' ? completionToConfirm.returnDurationSec : undefined, type);
-    setCompletionToConfirm(null);
+  const confirmFinalDestination = async (type: FinalDestinationType) => {
+    if (!completionToConfirm || finalDestinationSaving) return;
+    setFinalDestinationSaving(true);
+    try {
+      const selectedDuration = type === 'factory' && completionToConfirm.returnDurationSec
+        ? completionToConfirm.returnDurationSec
+        : await estimateFinalDestinationDuration(completionToConfirm.routeId, completionToConfirm.stopId, type);
+      handleUpdateStopStatus(completionToConfirm.routeId, completionToConfirm.stopId, 'concluida', true,
+        undefined, selectedDuration, type);
+      setCompletionToConfirm(null);
+    } catch (error) {
+      reportError(error);
+    } finally {
+      setFinalDestinationSaving(false);
+    }
   };
 
   const handleSaveMarmoraria = async (data: {
@@ -953,7 +998,7 @@ export default function App() {
     };
 
     try {
-      if (!remote) throw new Error('Dados indisponíveis.');
+      if (!remote) throw new Error('Dados indispon�veis.');
       const next = remote.marmorarias.some((m) => m.id === record.id)
         ? remote.marmorarias.map((m) => m.id === record.id ? record : m) : [record, ...remote.marmorarias];
       await commitChange({...remote, marmorarias: next}, {id: newChangeId(), kind: 'saveMarmoraria', value: record});
@@ -964,7 +1009,7 @@ export default function App() {
   const handleDeleteMarmoraria = async (id: string) => {
     if (profile?.role !== 'admin') return;
     try {
-      if (!remote) throw new Error('Dados indisponíveis.');
+      if (!remote) throw new Error('Dados indispon�veis.');
       await commitChange({...remote, marmorarias: remote.marmorarias.filter((m) => m.id !== id)},
         {id: newChangeId(), kind: 'deleteMarmoraria', value: id});
     } catch (error) {reportError(error);}
@@ -972,7 +1017,7 @@ export default function App() {
 
   const handleSaveTemplates = async (nextTemplates: WhatsAppTemplate[]) => {
     try {
-      if (!remote) throw new Error('Dados indisponíveis.');
+      if (!remote) throw new Error('Dados indispon�veis.');
       await commitChange({...remote, templates: nextTemplates},
         {id: newChangeId(), kind: 'saveTemplates', value: nextTemplates});
     } catch (error) {reportError(error);}
@@ -990,7 +1035,7 @@ export default function App() {
   const handleSaveCompany = async (nextCompany: CompanyLocation | null) => {
     if (profile?.role !== 'admin') return;
     try {
-      if (!remote) throw new Error('Dados indisponíveis.');
+      if (!remote) throw new Error('Dados indispon�veis.');
       await commitChange({...remote, company: nextCompany},
         {id: newChangeId(), kind: 'saveCompany', value: nextCompany});
     } catch (error) {reportError(error);}
@@ -999,7 +1044,7 @@ export default function App() {
   const handleSaveHome = async (nextHome: CompanyLocation | null) => {
     if (profile?.role !== 'admin') return;
     try {
-      if (!remote) throw new Error('Dados indispon�veis.');
+      if (!remote) throw new Error('Dados indispon?veis.');
       await commitChange({...remote, home: nextHome},
         {id: newChangeId(), kind: 'saveHome', value: nextHome});
     } catch (error) {reportError(error);}
@@ -1019,11 +1064,11 @@ export default function App() {
   const webhookBaseDisplay = syncing && webhookPendingCount > 0
     ? {label: 'Enviando', title: 'Webhook sendo encaminhado', color: 'text-[#baff27]', icon: Loader2}
     : webhookStatus?.state === 'failed'
-      ? {label: 'Falhou', title: 'Falha ao encaminhar o último webhook', color: 'text-red-400', icon: AlertCircle}
+      ? {label: 'Falhou', title: 'Falha ao encaminhar o �ltimo webhook', color: 'text-red-400', icon: AlertCircle}
       : webhookPendingCount > 0 || webhookStatus?.state === 'pending'
         ? {label: 'Pendente', title: `${webhookPendingCount || webhookStatus?.pending || 1} webhook(s) aguardando envio`, color: 'text-[#ff873f]', icon: Send}
         : webhookStatus?.state === 'sent'
-          ? {label: 'Enviado', title: 'Último webhook encaminhado', color: 'text-[#baff27]', icon: CheckCircle2}
+          ? {label: 'Enviado', title: '�ltimo webhook encaminhado', color: 'text-[#baff27]', icon: CheckCircle2}
           : {label: 'Webhook', title: 'Nenhum webhook pendente', color: 'text-[#6f7a71]', icon: Send};
   const webhookHistory = webhookStatus?.history || [];
   const webhookCurrentItem = webhookHistory.find((item) => item.state === webhookStatus?.state)
@@ -1040,7 +1085,7 @@ export default function App() {
         : webhookPendingCount > 0 || webhookStatus?.state === 'pending'
           ? {...webhookBaseDisplay, label: `${webhookTarget} pendente`, title: `${webhookCurrentItem.targetName} aguardando envio`}
           : webhookStatus?.state === 'sent'
-            ? {...webhookBaseDisplay, label: `${webhookTarget} · ${webhookTime(webhookCurrentItem.updatedAt)}`, title: `${webhookCurrentItem.targetName} encaminhado`}
+            ? {...webhookBaseDisplay, label: `${webhookTarget} � ${webhookTime(webhookCurrentItem.updatedAt)}`, title: `${webhookCurrentItem.targetName} encaminhado`}
             : webhookBaseDisplay
     : webhookBaseDisplay;
   const WebhookIcon = webhookDisplay.icon;
@@ -1069,8 +1114,8 @@ export default function App() {
                 type="button"
                 onClick={() => {if (isOnline && !syncing) void syncOfflineData(userId);}}
                 disabled={!isOnline || syncing}
-                aria-label={syncing ? 'Sincronizando alterações' : `${dataPendingCount} alteração(ões) pendentes`}
-                title={syncing ? 'Sincronizando alterações' : `${dataPendingCount} alteração(ões) pendentes. Toque para tentar novamente.`}
+                aria-label={syncing ? 'Sincronizando altera��es' : `${dataPendingCount} altera��o(�es) pendentes`}
+                title={syncing ? 'Sincronizando altera��es' : `${dataPendingCount} altera��o(�es) pendentes. Toque para tentar novamente.`}
                 className="inline-flex shrink-0 items-center gap-1 border-l border-[#394539] pl-1.5 text-[9px] font-semibold text-[#8f9a91] disabled:opacity-80 sm:text-[10px]"
               >
                 <Loader2 className={`h-3 w-3 ${syncing ? 'animate-spin' : ''}`} />
@@ -1084,7 +1129,7 @@ export default function App() {
               Rota <span className="text-[#baff27]">Italik</span>
             </span>
             {!isOnline && (
-              <span className="inline-flex items-center gap-1 text-[9px] font-semibold text-[#ff873f]" title="Sem conexão">
+              <span className="inline-flex items-center gap-1 text-[9px] font-semibold text-[#ff873f]" title="Sem conex�o">
                 <WifiOff className="h-3 w-3" />Offline
               </span>
             )}
@@ -1095,7 +1140,7 @@ export default function App() {
             {profile.role === 'admin' && <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              aria-label="Configurações"
+              aria-label="Configura��es"
               className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[#baff27] hover:bg-[#baff27]/10"
             >
               <Settings className="h-5 w-5" />
@@ -1114,14 +1159,14 @@ export default function App() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 id="webhook-history-title" className="text-lg font-bold text-[#f3f5f2]">Envios do webhook</h2>
-                <p className="mt-1 text-xs text-[#9aa59c]">Últimos cinco avisos gerados pelo aplicativo.</p>
+                <p className="mt-1 text-xs text-[#9aa59c]">�ltimos cinco avisos gerados pelo aplicativo.</p>
               </div>
-              <button type="button" onClick={() => setWebhookPanelOpen(false)} aria-label="Fechar histórico do webhook" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#9aa59c] hover:bg-[#202721] hover:text-[#f3f5f2]"><X className="h-4 w-4" /></button>
+              <button type="button" onClick={() => setWebhookPanelOpen(false)} aria-label="Fechar hist�rico do webhook" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#9aa59c] hover:bg-[#202721] hover:text-[#f3f5f2]"><X className="h-4 w-4" /></button>
             </div>
 
             {webhookHistory.length === 0 ? (
               <div className="mt-4 rounded-xl border border-[#283129] bg-[#101411] p-4 text-sm text-[#bdc7bd]">
-                O próximo envio mostrará aqui a marmoraria, a rota, o horário e o resultado.
+                O pr�ximo envio mostrar� aqui a marmoraria, a rota, o hor�rio e o resultado.
               </div>
             ) : (
               <ul className="mt-4 max-h-[60vh] space-y-2 overflow-y-auto pr-1">
@@ -1141,7 +1186,7 @@ export default function App() {
                       </div>
                       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-[11px]">
                         <dt className="text-[#6f7a71]">Evento</dt>
-                        <dd className="text-[#bdc7bd]">{item.kind === 'delivery' ? 'Parada concluída' : item.kind === 'return' ? 'Retorno à empresa' : (item.eventLabel || 'Rota cancelada')}</dd>
+                        <dd className="text-[#bdc7bd]">{item.kind === 'delivery' ? 'Parada conclu�da' : item.kind === 'return' ? 'Retorno � empresa' : (item.eventLabel || 'Rota cancelada')}</dd>
                         <dt className="text-[#6f7a71]">Aconteceu</dt>
                         <dd className="text-[#bdc7bd] tabular-nums">{webhookDateTime(item.occurredAt)}</dd>
                         <dt className="text-[#6f7a71]">{item.state === 'sent' ? 'Enviado' : 'Atualizado'}</dt>
@@ -1165,18 +1210,18 @@ export default function App() {
       {/* Main Content */}
       <main className="mx-auto max-w-6xl px-4 pt-5 sm:px-6">
         {dataError && <div role="alert" className="mb-4 rounded-xl border border-[#ff873f] bg-[#ff873f]/10 p-3 text-sm text-[#ffad73]">{dataError}<button type="button" onClick={() => setDataError(null)} className="ml-3 underline">Fechar</button></div>}
-        {activeTab === 'rotas' && activeRoute && geoDisconnected && (
+        {activeTab === 'rotas' && activeRoute && geoDisconnected && !geoChecking && (
           <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#ff873f] bg-[#ff873f]/10 p-3 text-sm text-[#f3f5f2]">
             <div className="flex items-start gap-2">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#ff873f]" />
               <div>
-                <strong className="block">{geoChecking ? 'Reconectando GPS...' : 'GPS desconectado'}</strong>
-                <span className="text-xs text-[#d5dcd4]">{geoChecking ? 'Aguardando a localização do aparelho.' : geoError || 'Sua posição precisa ser atualizada.'}</span>
+                <strong className="block">GPS desconectado</strong>
+                <span className="text-xs text-[#d5dcd4]">{geoError || 'Sua posi��o precisa ser atualizada.'}</span>
               </div>
             </div>
-            <button type="button" onClick={requestGeolocation} disabled={geoChecking}
-              className="min-h-[42px] rounded-lg bg-[#baff27] px-4 text-xs font-bold text-[#0d100e] disabled:opacity-60">
-              {geoChecking ? 'Aguardando GPS' : 'Reconectar GPS'}
+            <button type="button" onClick={requestGeolocation}
+              className="min-h-[42px] rounded-lg bg-[#baff27] px-4 text-xs font-bold text-[#0d100e]">
+              Reconectar GPS
             </button>
           </div>
         )}
@@ -1217,7 +1262,7 @@ export default function App() {
                     marmorarias={marmorarias}
                     company={company}
                     home={home}
-                    userPosition={geoConnected ? userPosition : null}
+                    userPosition={userPosition}
                     geoConnected={geoConnected}
                     geoChecking={geoChecking}
                     geoError={geoError}
@@ -1276,15 +1321,15 @@ export default function App() {
 
       {/* Fixed Bottom Navigation Bar */}
       <nav
-        aria-label="Navegação principal"
+        aria-label="Navega��o principal"
         className="app-bottom-nav fixed right-0 bottom-0 left-0 z-40 border-t border-[#1f2620] bg-[#0d100e]"
       >
         <div className="app-bottom-nav-row mx-auto grid max-w-6xl grid-cols-3 items-center">
           {(
             [
               {id: 'rotas', label: 'Rotas', Icon: RouteIcon},
-              {id: 'enderecos', label: 'Endereços', Icon: MapPin},
-              {id: 'relatorios', label: 'Relatórios', Icon: BarChart3},
+              {id: 'enderecos', label: 'Endere�os', Icon: MapPin},
+              {id: 'relatorios', label: 'Relat�rios', Icon: BarChart3},
             ] as const
           ).map(({id, label, Icon}) => {
             const isActive = activeTab === id;
@@ -1319,7 +1364,7 @@ export default function App() {
             className="w-full max-w-sm rounded-2xl border border-[#394539] bg-[#151a16] p-5 shadow-2xl">
             {completionToConfirm.step === 'notice' ? <>
             <h2 id="completion-notice-title" className="text-base font-bold text-[#f3f5f2]">Concluir {completionToConfirm.name}?</h2>
-            <p className="mt-2 text-sm text-[#b7c1b8]">Deseja enviar o aviso pelo WhatsApp? O envio será solicitado à automação configurada.</p>
+            <p className="mt-2 text-sm text-[#b7c1b8]">Deseja enviar o aviso pelo WhatsApp? O envio ser� solicitado � automa��o configurada.</p>
             <div className="mt-5 flex flex-col gap-2">
               <button type="button" onClick={() => confirmCompletion(true)}
                 className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#baff27] px-4 text-sm font-bold text-[#0d100e]">
@@ -1338,11 +1383,11 @@ export default function App() {
               <h2 id="completion-notice-title" className="text-base font-bold text-[#f3f5f2]">Qual ser&aacute; o pr&oacute;ximo destino?</h2>
               <p className="mt-2 text-sm text-[#b7c1b8]">Essa localiza&ccedil;&atilde;o e o tempo restante ser&atilde;o enviados no aviso da &uacute;ltima entrega.</p>
               <div className="mt-5 flex flex-col gap-2">
-                {company && <button type="button" onClick={() => confirmFinalDestination('factory')}
-                  className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-[#baff27] px-4 text-sm font-bold text-[#0d100e]"><MapPin className="h-4 w-4" />F&aacute;brica</button>}
-                {home && <button type="button" onClick={() => confirmFinalDestination('home')}
-                  className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl border border-[#ff873f] px-4 text-sm font-bold text-[#ff873f]"><MapPin className="h-4 w-4" />Casa</button>}
-                <button type="button" onClick={() => setCompletionToConfirm({...completionToConfirm, step: 'notice'})}
+                {company && <button type="button" onClick={() => void confirmFinalDestination('factory')} disabled={finalDestinationSaving}
+                  className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-[#baff27] px-4 text-sm font-bold text-[#0d100e] disabled:opacity-60"><MapPin className="h-4 w-4" />{finalDestinationSaving ? 'Calculando tempo...' : 'F�brica'}</button>}
+                {home && <button type="button" onClick={() => void confirmFinalDestination('home')} disabled={finalDestinationSaving}
+                  className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl border border-[#ff873f] px-4 text-sm font-bold text-[#ff873f] disabled:opacity-60"><MapPin className="h-4 w-4" />{finalDestinationSaving ? 'Calculando tempo...' : 'Casa'}</button>}
+                <button type="button" disabled={finalDestinationSaving} onClick={() => setCompletionToConfirm({...completionToConfirm, step: 'notice'})}
                   className="inline-flex min-h-[42px] w-full items-center justify-center text-sm text-[#9aa59c]">Voltar</button>
               </div>
             </>}
@@ -1404,4 +1449,5 @@ export default function App() {
     </div>
   );
 }
+
 
