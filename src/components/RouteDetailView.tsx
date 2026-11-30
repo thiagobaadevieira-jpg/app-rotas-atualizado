@@ -43,6 +43,8 @@ interface RouteDetailViewProps {
   company: CompanyLocation | null;
   home: CompanyLocation | null;
   userPosition: Coordinates | null;
+  geoConnected: boolean;
+  geoChecking: boolean;
   geoError: string | null;
   onRequestGeo: () => void;
   onRenameRoute: (routeId: string, newName: string) => void;
@@ -272,6 +274,8 @@ export function RouteDetailView({
   company,
   home,
   userPosition,
+  geoConnected,
+  geoChecking,
   geoError,
   onRequestGeo,
   onRenameRoute,
@@ -745,17 +749,18 @@ export function RouteDetailView({
           <span className="flex min-w-0 items-center gap-1.5 text-[#c7d0c8]">
             <Navigation className="h-3 w-3 shrink-0 text-[#baff27]" />
             <span className="truncate">
-              {userPosition ? 'Partida: GPS ativo' : geoError || 'Partida: aguardando GPS'}
+              {geoConnected ? 'Partida: GPS ativo' : geoChecking ? 'Partida: conectando GPS' : geoError || 'Partida: aguardando GPS'}
             </span>
           </span>
-          {!userPosition && (
+          {!geoConnected && (
             <button
               type="button"
               onClick={onRequestGeo}
+              disabled={geoChecking}
               className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg border border-[#baff27]/40 px-2.5 font-semibold text-[#baff27]"
             >
               <LocateFixed className="h-3.5 w-3.5" />
-              <span>Usar meu GPS</span>
+              <span>{geoChecking ? 'Conectando...' : 'Reconectar GPS'}</span>
             </button>
           )}
         </div>

@@ -331,13 +331,19 @@ export default function App() {
   // Browser Geolocation state
   const [userPosition, setUserPosition] = useState<Coordinates | null>(() => readCachedPosition());
   const [geoError, setGeoError] = useState<string | null>(null);
-  const [geoPermissionGranted, setGeoPermissionGranted] = useState(false);
+  const [geoTrackingEnabled, setGeoTrackingEnabled] = useState(false);
+  const [geoDisconnected, setGeoDisconnected] = useState(false);
+  const [geoChecking, setGeoChecking] = useState(false);
   const geoRequestInFlightRef = useRef(false);
+  const lastGeoFixAtRef = useRef(0);
+  const geoAutoRetryTimerRef = useRef<number | null>(null);
+  const geoAutoRetryDoneRef = useRef(false);
   const lastGeoCommitRef = useRef<{position: Coordinates; at: number} | null>(
     userPosition ? {position: userPosition, at: Date.now()} : null
   );
   const commitGeoPosition = useCallback((position: Coordinates, force = false) => {
     const now = Date.now();
+    lastGeoFixAtRef.current = now;
     const last = lastGeoCommitRef.current;
     if (!force && last && now - last.at < 15000 && haversineMeters(last.position, position) < 12) return;
     lastGeoCommitRef.current = {position, at: now};
@@ -428,76 +434,111 @@ export default function App() {
   );
 
   // Current position is only used on the open route for navigation and estimates.
-  const shouldWatchGeo = Boolean(selectedRouteId);
+  const shouldWatchGeo = Boolean(userId && activeTab === 'rotas' && activeRoute);
+  const geoConnected = geoTrackingEnabled && !geoDisconnected;
 
   const requestGeolocation = useCallback(() => {
     if (!('geolocation' in navigator)) {
       setGeoError('Seu navegador não suporta geolocalização.');
+      setGeoDisconnected(true);
       return;
     }
     if (geoRequestInFlightRef.current) return;
     geoRequestInFlightRef.current = true;
+    const requestStartedAt = Date.now();
+    setGeoChecking(true);
+    setGeoDisconnected(true);
+    setGeoError(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         geoRequestInFlightRef.current = false;
         const coords = {lat: pos.coords.latitude, lng: pos.coords.longitude};
         commitGeoPosition(coords, true);
-        setGeoPermissionGranted(true);
+        if (geoAutoRetryTimerRef.current !== null) window.clearTimeout(geoAutoRetryTimerRef.current);
+        geoAutoRetryTimerRef.current = null;
+        setGeoTrackingEnabled(true);
+        setGeoDisconnected(false);
+        setGeoChecking(false);
         setGeoError(null);
       },
-      () => {
+      (error) => {
         geoRequestInFlightRef.current = false;
-        setGeoPermissionGranted(false);
-        setGeoError('Permissão de localização recusada ou indisponível.');
+        if (lastGeoFixAtRef.current >= requestStartedAt) return;
+        if (error.code === 1) setGeoTrackingEnabled(false);
+        setGeoDisconnected(true);
+        setGeoChecking(false);
+        setGeoError(error.code === 1
+          ? 'Permissão de localização bloqueada. Libere o acesso no navegador.'
+          : 'Não foi possível obter sua localização. Toque para tentar novamente.');
       },
-      {enableHighAccuracy: true, maximumAge: 60000, timeout: 10000}
+      {enableHighAccuracy: true, maximumAge: 0, timeout: 12000}
     );
   }, [commitGeoPosition]);
 
   useEffect(() => {
-    if (!shouldWatchGeo || !('permissions' in navigator)) return;
-    let disposed = false;
-    let permissionStatus: PermissionStatus | null = null;
-
-    void navigator.permissions.query({name: 'geolocation'}).then((status) => {
-      if (disposed) return;
-      permissionStatus = status;
-      const syncPermission = () => {
-        if (disposed) return;
-        setGeoPermissionGranted(status.state === 'granted');
-        if (status.state === 'denied') {
-          setGeoError('Permissão de localização bloqueada no navegador.');
-        }
-      };
-      syncPermission();
-      status.onchange = syncPermission;
-    }).catch(() => {
-      // Safari without Permissions API support waits for the explicit GPS button.
-    });
-
+    if (!shouldWatchGeo) return;
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') requestGeolocation();
+    };
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    window.addEventListener('pageshow', refreshWhenVisible);
     return () => {
-      disposed = true;
-      if (permissionStatus) permissionStatus.onchange = null;
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+      window.removeEventListener('pageshow', refreshWhenVisible);
+    };
+  }, [shouldWatchGeo, requestGeolocation]);
+
+  useEffect(() => {
+    if (!shouldWatchGeo) {
+      if (geoAutoRetryTimerRef.current !== null) window.clearTimeout(geoAutoRetryTimerRef.current);
+      geoAutoRetryTimerRef.current = null;
+      geoAutoRetryDoneRef.current = false;
+      setGeoTrackingEnabled(false);
+      setGeoDisconnected(false);
+      setGeoChecking(false);
+      setGeoError(null);
+    }
+    return () => {
+      if (geoAutoRetryTimerRef.current !== null) window.clearTimeout(geoAutoRetryTimerRef.current);
+      geoAutoRetryTimerRef.current = null;
     };
   }, [shouldWatchGeo]);
 
   useEffect(() => {
-    if (!shouldWatchGeo || !geoPermissionGranted || !('geolocation' in navigator)) return;
+    if (!shouldWatchGeo || !geoTrackingEnabled || !('geolocation' in navigator)) return;
 
     const watchId = navigator.geolocation.watchPosition(
       (pos) => {
         const coords = {lat: pos.coords.latitude, lng: pos.coords.longitude};
         commitGeoPosition(coords);
+        geoAutoRetryDoneRef.current = false;
+        if (geoAutoRetryTimerRef.current !== null) window.clearTimeout(geoAutoRetryTimerRef.current);
+        geoAutoRetryTimerRef.current = null;
+        setGeoDisconnected(false);
+        setGeoChecking(false);
         setGeoError(null);
       },
-      () => {
-        setGeoError('Localização indisponível. Verifique a permissão do navegador.');
+      (error) => {
+        if (error.code === 1) setGeoTrackingEnabled(false);
+        setGeoDisconnected(true);
+        if (!geoRequestInFlightRef.current) setGeoChecking(false);
+        setGeoError(error.code === 1
+          ? 'Permissão de localização bloqueada. Libere o acesso no navegador.'
+          : 'GPS desconectado. Toque para reconectar.');
+        if (error.code !== 1 && document.visibilityState === 'visible' &&
+            !geoAutoRetryDoneRef.current && geoAutoRetryTimerRef.current === null) {
+          geoAutoRetryDoneRef.current = true;
+          geoAutoRetryTimerRef.current = window.setTimeout(() => {
+            geoAutoRetryTimerRef.current = null;
+            requestGeolocation();
+          }, 5000);
+        }
       },
       {enableHighAccuracy: true, maximumAge: 10000, timeout: 15000}
     );
 
     return () => navigator.geolocation.clearWatch(watchId);
-  }, [shouldWatchGeo, geoPermissionGranted, commitGeoPosition]);
+  }, [shouldWatchGeo, geoTrackingEnabled, commitGeoPosition, requestGeolocation]);
 
   const persistRouteUpdate = useCallback((updatedRoute: RoutePlan, completedStopId?: string, sendReturnNotice = false, returnDurationSec?: number, sendCancellationNotice = false, cancellationNotice?: CancellationNotice, deliveryReturnDurationSec?: number, deliveryFinalDestinationType?: FinalDestinationType) => {
     const previous = remote?.routes.find((r) => r.id === updatedRoute.id);
@@ -520,11 +561,13 @@ export default function App() {
     (routeId: string) => {
       setActiveTab('rotas');
       setSelectedRouteId(routeId);
+      requestGeolocation();
     },
-    []
+    [requestGeolocation]
   );
 
   const handleCreateRoute = async (nome: string, selectedMarmIds: string[]) => {
+    requestGeolocation();
     const now = new Date().toISOString();
     const stops: RouteStop[] = selectedMarmIds
       .map((mId, index): RouteStop | null => {
@@ -1122,6 +1165,21 @@ export default function App() {
       {/* Main Content */}
       <main className="mx-auto max-w-6xl px-4 pt-5 sm:px-6">
         {dataError && <div role="alert" className="mb-4 rounded-xl border border-[#ff873f] bg-[#ff873f]/10 p-3 text-sm text-[#ffad73]">{dataError}<button type="button" onClick={() => setDataError(null)} className="ml-3 underline">Fechar</button></div>}
+        {activeTab === 'rotas' && activeRoute && geoDisconnected && (
+          <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#ff873f] bg-[#ff873f]/10 p-3 text-sm text-[#f3f5f2]">
+            <div className="flex items-start gap-2">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#ff873f]" />
+              <div>
+                <strong className="block">{geoChecking ? 'Reconectando GPS...' : 'GPS desconectado'}</strong>
+                <span className="text-xs text-[#d5dcd4]">{geoChecking ? 'Aguardando a localização do aparelho.' : geoError || 'Sua posição precisa ser atualizada.'}</span>
+              </div>
+            </div>
+            <button type="button" onClick={requestGeolocation} disabled={geoChecking}
+              className="min-h-[42px] rounded-lg bg-[#baff27] px-4 text-xs font-bold text-[#0d100e] disabled:opacity-60">
+              {geoChecking ? 'Aguardando GPS' : 'Reconectar GPS'}
+            </button>
+          </div>
+        )}
         {(() => {
           const activeRouteWithDest =
             routes.find((r) => {
@@ -1159,7 +1217,9 @@ export default function App() {
                     marmorarias={marmorarias}
                     company={company}
                     home={home}
-                    userPosition={userPosition}
+                    userPosition={geoConnected ? userPosition : null}
+                    geoConnected={geoConnected}
+                    geoChecking={geoChecking}
                     geoError={geoError}
                     onRequestGeo={requestGeolocation}
                     onRenameRoute={handleRenameRoute}
