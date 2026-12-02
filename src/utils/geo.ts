@@ -136,19 +136,29 @@ export function buildSingleStopGoogleMapsWebUrl(
 }
 
 /**
- * Android navigation intent. Google Maps starts from the device GPS and can
- * follow a map that was downloaded for offline use.
- * https://developers.google.com/maps/documentation/urls/android-intents
+ * Opens an https Maps URL inside the installed Google Maps app.
+ * A bare google.navigation: link from a PWA opens a map with no destination.
+ * Chrome only hands the address to the app when the intent names the package
+ * and the click is a real link navigation.
+ * https://developer.chrome.com/docs/android/intents
+ */
+function androidMapsAppIntent(httpsUrl: string, fallbackUrl = httpsUrl): string {
+  const url = new URL(httpsUrl);
+  const fallback = encodeURIComponent(fallbackUrl);
+  return `intent://${url.host}${url.pathname}${url.search}#Intent;scheme=https;package=com.google.android.apps.maps;S.browser_fallback_url=${fallback};end`;
+}
+
+/**
+ * Directions screen in the Google Maps app, destination already filled, with
+ * Iniciar. Coordinates only, so a downloaded offline map can be used.
  * If the app is missing, Chrome opens the https directions link.
  */
 export function buildAndroidNavigationUrl(
   stop: {lat: number; lng: number},
   origin?: Coordinates | null
 ): string {
-  const navigation = `google.navigation:q=${stop.lat},${stop.lng}&mode=d`;
-  const fallback = encodeURIComponent(buildSingleStopGoogleMapsWebUrl(stop, origin));
-  const path = navigation.slice('google.navigation:'.length);
-  return `intent://${path}#Intent;scheme=google.navigation;package=com.google.android.apps.maps;S.browser_fallback_url=${fallback};end`;
+  const directions = `https://maps.google.com/maps?daddr=${stop.lat},${stop.lng}&directionsmode=driving`;
+  return androidMapsAppIntent(directions, buildSingleStopGoogleMapsWebUrl(stop, origin));
 }
 
 export function buildSingleStopGoogleMapsUrl(
@@ -243,6 +253,8 @@ export function buildChunkedGoogleMapsRouteLinks(
       );
     }
 
+    const httpsUrl = `https://www.google.com/maps/dir/?${params.toString()}&dir_action=navigate`;
+
     return {
       partIndex: idx + 1,
       totalParts: chunks.length,
@@ -253,7 +265,7 @@ export function buildChunkedGoogleMapsRouteLinks(
       stopsCount: chunk.length,
       startStopNumber: startNumber,
       endStopNumber: endNumber,
-      url: `https://www.google.com/maps/dir/?${params.toString()}&dir_action=navigate`,
+      url: isAndroidDevice() ? androidMapsAppIntent(httpsUrl) : httpsUrl,
     };
   });
 }
