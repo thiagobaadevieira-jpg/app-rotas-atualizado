@@ -1,7 +1,7 @@
 import {Edit3, MapPin, MessageCircle, Plus, Search, Share2, Trash2} from 'lucide-react';
 import {useMemo, useState} from 'react';
 import type {Marmoraria} from '../types.ts';
-import {buildSingleStopGoogleMapsUrl} from '../utils/geo.ts';
+import {buildSingleStopGoogleMapsUrl, buildSingleStopGoogleMapsWebUrl, scheduleIOSMapsHttpsFallback} from '../utils/geo.ts';
 
 interface AddressesViewProps {
   marmorarias: Marmoraria[];
@@ -130,7 +130,7 @@ export function AddressesView({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-0.5">
-                  <a href={mapsUrl} onClick={() => onNavigateMaps(m)} aria-label={`Abrir ${m.nome} no Maps`} title="Maps" className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#ff873f] hover:bg-[#ff873f]/10">
+                  <a href={mapsUrl} onClick={() => {onNavigateMaps(m); if (mapsUrl.startsWith('comgooglemaps:')) scheduleIOSMapsHttpsFallback(buildSingleStopGoogleMapsWebUrl(m));}} aria-label={`Abrir ${m.nome} no Maps`} title="Maps" className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#ff873f] hover:bg-[#ff873f]/10">
                     <MapPin className="h-4 w-4" />
                   </a>
                   <button type="button" onClick={() => onOpenWhatsApp(m)} aria-label={`Abrir WhatsApp de ${m.nome}`} title="WhatsApp" className={`inline-flex h-10 w-10 items-center justify-center rounded-lg hover:bg-[#baff27]/10 ${m.telefone.trim() ? 'text-[#baff27]' : 'text-[#7b877e]'}`}>
