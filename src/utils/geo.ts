@@ -114,7 +114,12 @@ export function buildNativeIOSGoogleMapsUrl(stop: {lat: number; lng: number}): s
   return `comgooglemaps://?daddr=${stop.lat},${stop.lng}&directionsmode=driving`;
 }
 
-/** Browser / universal-link directions. Needs a network to resolve the route. */
+function isAndroidDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Android/i.test(navigator.userAgent);
+}
+
+/** Browser / universal-link directions. dir_action=navigate starts turn-by-turn without the "Iniciar" tap. Needs a network to resolve the route. */
 export function buildSingleStopGoogleMapsWebUrl(
   stop: {lat: number; lng: number},
   origin?: Coordinates | null
@@ -127,15 +132,30 @@ export function buildSingleStopGoogleMapsWebUrl(
   if (origin && isValidCoordinates(origin.lat, origin.lng)) {
     params.set('origin', `${origin.lat},${origin.lng}`);
   }
-  return `https://www.google.com/maps/dir/?${params.toString()}`;
+  return `https://www.google.com/maps/dir/?${params.toString()}&dir_action=navigate`;
+}
+
+/**
+ * Android navigation intent. Google Maps starts from the device GPS and can
+ * follow a map that was downloaded for offline use.
+ * https://developers.google.com/maps/documentation/urls/android-intents
+ * If the app is missing, Chrome opens the https directions link.
+ */
+export function buildAndroidNavigationUrl(
+  stop: {lat: number; lng: number},
+  origin?: Coordinates | null
+): string {
+  const navigation = `google.navigation:q=${stop.lat},${stop.lng}&mode=d`;
+  const fallback = encodeURIComponent(buildSingleStopGoogleMapsWebUrl(stop, origin));
+  const path = navigation.slice('google.navigation:'.length);
+  return `intent://${path}#Intent;scheme=google.navigation;package=com.google.android.apps.maps;S.browser_fallback_url=${fallback};end`;
 }
 
 export function buildSingleStopGoogleMapsUrl(
   stop: {lat: number; lng: number},
   origin?: Coordinates | null
 ): string {
-  // Use the same universal directions link on iPhone and Android. Google Maps
-  // opens the route preview and the driver confirms by tapping "Iniciar".
+  if (isAndroidDevice()) return buildAndroidNavigationUrl(stop, origin);
   return buildSingleStopGoogleMapsWebUrl(stop, origin);
 }
 
@@ -208,7 +228,7 @@ export function buildChunkedGoogleMapsRouteLinks(
       stopsCount: chunk.length,
       startStopNumber: startNumber,
       endStopNumber: endNumber,
-      url: `https://www.google.com/maps/dir/?${params.toString()}`,
+      url: `https://www.google.com/maps/dir/?${params.toString()}&dir_action=navigate`,
     };
   });
 }
