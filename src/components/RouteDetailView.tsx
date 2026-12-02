@@ -4,8 +4,6 @@ import {
   Edit3,
   ExternalLink,
   GripVertical,
-  Info,
-  LocateFixed,
   MapPin,
   Maximize2,
   Minimize2,
@@ -29,9 +27,7 @@ import {
   buildChunkedGoogleMapsRouteLinks,
   buildSingleStopGoogleMapsUrl,
   fetchRouteLegEstimates,
-  formatDistancePt,
   formatDurationPt,
-  isIOSDevice,
   organizeStopsByTravelTime,
 } from '../utils/geo.ts';
 import type {RouteEstimatesResult} from '../utils/geo.ts';
@@ -438,7 +434,7 @@ export function RouteDetailView({
   );
 
   const [estimates, setEstimates] = useState<RouteEstimatesResult | null>(null);
-  const [estimatesLoading, setEstimatesLoading] = useState(false);
+  const [, setEstimatesLoading] = useState(false);
 
   const pointsKey = useMemo(() => {
     const pts: string[] = [];
@@ -558,10 +554,8 @@ export function RouteDetailView({
     onSelectDestination(route.id, mapsConfirmation.stopId, true);
     setMapsConfirmation(null);
   };
-  const isIOS = isIOSDevice();
   const nextPendingStop = activeDest || orderedPending[0] || null;
   const nextPendingMapsUrl = nextPendingStop ? buildSingleStopGoogleMapsUrl(nextPendingStop, userPosition) : '';
-  const showFullRouteOption = isIOS && (orderedPending.length > 1 || Boolean(finalDestination));
 
   return (
     <div className="space-y-3">
@@ -752,92 +746,10 @@ export function RouteDetailView({
         )}
       </div>
 
-      <p className="flex items-center gap-1.5 px-0.5 text-[10px] leading-relaxed text-[#9aa59c]">
-        <Info className="h-3 w-3 shrink-0 text-[#ff873f]" />
-        <span>O Google Maps atualiza o tempo ao abrir a rota.</span>
-      </p>
-
-      {/* GPS, tempo, distância e abertura no Maps */}
-      <div className="space-y-3 rounded-xl border border-[#344438] bg-[#151a16] p-3">
-        <div className="flex items-center justify-between gap-2 border-b border-[#2b352d] pb-3 text-[11px]">
-          <span className="flex min-w-0 items-center gap-1.5 text-[#c7d0c8]">
-            <Navigation className="h-3 w-3 shrink-0 text-[#baff27]" />
-            <span className="truncate">
-              {geoConnected ? 'Partida: GPS ativo' : geoChecking ? 'Partida: conectando GPS' : geoError || 'Partida: aguardando GPS'}
-            </span>
-          </span>
-          {!geoConnected && (
-            <button
-              type="button"
-              onClick={onRequestGeo}
-              disabled={geoChecking}
-              className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg border border-[#baff27]/40 px-2.5 font-semibold text-[#baff27]"
-            >
-              <LocateFixed className="h-3.5 w-3.5" />
-              <span>{geoChecking ? 'Conectando...' : 'Reconectar GPS'}</span>
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 text-[10px] uppercase tracking-wide text-[#89958b] tabular-nums">
-          <div>
-            <p>Tempo total</p>
-            <p className="mt-1 text-xs font-semibold normal-case tracking-normal text-[#baff27]">
-              {estimates ? `~${formatDurationPt(estimates.totalDurationSec)}` : estimatesLoading ? 'Calculando...' : 'Aguardando GPS'}
-            </p>
-          </div>
-          <div>
-            <div>
-              <p>Distância</p>
-              <p className="mt-1 text-xs font-medium normal-case tracking-normal text-[#f3f5f2]">
-                {estimates ? formatDistancePt(estimates.totalDistanceMeters) : '-'}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {!userPosition && orderedPending.length === 1 && (
-          <p className="text-[11px] text-[#7b877e]">Use seu GPS para estimar o tempo até a parada.</p>
-        )}
-
+      {/* Abertura da rota no Google Maps */}
+      <div className="rounded-xl border border-[#344438] bg-[#151a16] p-3">
         {mapsSegments.length === 0 ? (
           <p className="text-xs text-[#7b877e]">Adicione paradas pendentes para abrir a navegação no Google Maps.</p>
-        ) : isIOS && nextPendingStop ? (
-          <div className="space-y-2">
-            <a
-              href={nextPendingMapsUrl}
-              onClick={() => openStopInMaps(nextPendingStop)}
-              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-[#baff27] px-4 py-2.5 text-xs font-bold text-[#0d100e] transition-transform active:scale-[0.98]"
-            >
-              <Navigation className="h-3.5 w-3.5" />
-              <span>Abrir rota no Google Maps</span>
-              <ExternalLink className="h-3 w-3" />
-            </a>
-            <p className="text-center text-[11px] text-[#9aa59c]">Próxima parada: {nextPendingStop.nome}</p>
-            {showFullRouteOption && (
-              <div className="space-y-2 border-t border-[#2b352d] pt-3">
-                <p className="text-[11px] leading-relaxed text-[#9aa59c]">
-                  {finalDestination
-                    ? 'Rota completa, com as paradas e o destino final. Precisa de internet.'
-                    : 'Rota completa, com todas as paradas. Precisa de internet.'}
-                </p>
-                {mapsSegments.map((seg) => {
-                  const targetStop = orderedPending[seg.startStopNumber - 1] || nextPendingStop;
-                  return (
-                    <button
-                      key={seg.partIndex}
-                      type="button"
-                      onClick={() => requestFullRoute(targetStop, seg.url)}
-                      className="flex min-h-[44px] w-full items-center justify-between rounded-lg border border-[#394539] px-4 py-2 text-xs font-semibold text-[#d5dcd4] transition-transform active:scale-[0.98]"
-                    >
-                      <span className="min-w-0 text-left">{mapsSegments.length === 1 ? 'Abrir rota completa' : seg.label}</span>
-                      <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
         ) : mapsSegments.length === 1 && !isOnline && nextPendingStop ? (
           <DirectMapsLink
             href={nextPendingMapsUrl}
