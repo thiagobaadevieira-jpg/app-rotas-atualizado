@@ -26,6 +26,8 @@ import type {CompanyLocation, Coordinates, FinalDestinationType, Marmoraria, Rou
 import {
   buildChunkedGoogleMapsRouteLinks,
   buildSingleStopGoogleMapsUrl,
+  buildSingleStopGoogleMapsWebUrl,
+  scheduleIOSMapsHttpsFallback,
   fetchRouteLegEstimates,
   formatDurationPt,
   organizeStopsByTravelTime,
@@ -71,6 +73,7 @@ interface IncomingLegInfo {
 
 function DirectMapsLink({
   href,
+  fallbackHref,
   onOpen,
   className,
   ariaLabel,
@@ -78,12 +81,27 @@ function DirectMapsLink({
 }: {
   key?: string | number;
   href: string;
+  fallbackHref?: string;
   onOpen: () => void;
   className: string;
   ariaLabel?: string;
   children: ReactNode;
 }) {
-  return <a href={href} onClick={onOpen} aria-label={ariaLabel} className={className}>{children}</a>;
+  return (
+    <a
+      href={href}
+      aria-label={ariaLabel}
+      className={className}
+      onClick={() => {
+        onOpen();
+        if (fallbackHref && href.startsWith('comgooglemaps:')) {
+          scheduleIOSMapsHttpsFallback(fallbackHref);
+        }
+      }}
+    >
+      {children}
+    </a>
+  );
 }
 
 interface DraggableStopItemProps {
@@ -137,6 +155,7 @@ function DraggableStopItem({
 }: DraggableStopItemProps) {
   const dragControls = useDragControls();
   const mapsHref = buildSingleStopGoogleMapsUrl(stop, userPosition);
+  const mapsFallbackHref = buildSingleStopGoogleMapsWebUrl(stop, userPosition);
 
   return (
     <Reorder.Item
@@ -253,6 +272,7 @@ function DraggableStopItem({
 
         <DirectMapsLink
           href={mapsHref}
+          fallbackHref={mapsFallbackHref}
           onOpen={() => onOpenInMaps(stop)}
           ariaLabel={`Navegar até ${stop.nome}`}
           className="inline-flex min-h-[44px] min-w-0 items-center justify-center rounded-lg border border-[#3f704b] bg-[#14251a] text-[#77bd86] hover:bg-[#1b3022]"
@@ -556,6 +576,7 @@ export function RouteDetailView({
   };
   const nextPendingStop = activeDest || orderedPending[0] || null;
   const nextPendingMapsUrl = nextPendingStop ? buildSingleStopGoogleMapsUrl(nextPendingStop, userPosition) : '';
+  const nextPendingMapsFallback = nextPendingStop ? buildSingleStopGoogleMapsWebUrl(nextPendingStop, userPosition) : '';
 
   return (
     <div className="space-y-3">
@@ -753,6 +774,7 @@ export function RouteDetailView({
         ) : mapsSegments.length === 1 && !isOnline && nextPendingStop ? (
           <DirectMapsLink
             href={nextPendingMapsUrl}
+            fallbackHref={nextPendingMapsFallback}
             onOpen={() => openStopInMaps(nextPendingStop)}
             className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-[#baff27] px-4 py-2.5 text-xs font-bold text-[#0d100e] transition-transform active:scale-[0.98]"
           >
@@ -785,6 +807,7 @@ export function RouteDetailView({
                   <DirectMapsLink
                     key={seg.partIndex}
                     href={href}
+                    fallbackHref={buildSingleStopGoogleMapsWebUrl(targetStop, userPosition)}
                     onOpen={() => openStopInMaps(targetStop)}
                     className="flex min-h-[44px] items-center justify-between rounded-lg bg-[#baff27] px-4 py-2 text-xs font-bold text-[#0d100e] transition-transform active:scale-[0.98]"
                   >
@@ -949,6 +972,7 @@ export function RouteDetailView({
                     </div>
                     <DirectMapsLink
                       href={finalDestinationMapsUrl}
+                      fallbackHref={finalDestination ? buildSingleStopGoogleMapsWebUrl(finalDestination, userPosition) : undefined}
                       onOpen={startFinalReturn}
                       ariaLabel="Abrir destino final no Google Maps"
                       className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#baff27]/40 px-3 text-xs font-bold text-[#baff27]"

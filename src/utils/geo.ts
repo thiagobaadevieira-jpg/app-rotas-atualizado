@@ -156,7 +156,32 @@ export function buildSingleStopGoogleMapsUrl(
   origin?: Coordinates | null
 ): string {
   if (isAndroidDevice()) return buildAndroidNavigationUrl(stop, origin);
+  // A single stop on iPhone must not use the https directions link: that page
+  // needs the network and sits on "Carregando..." offline. The native scheme
+  // hands the coordinates to the installed app and its downloaded map.
+  if (isIOSDevice()) return buildNativeIOSGoogleMapsUrl(stop);
   return buildSingleStopGoogleMapsWebUrl(stop, origin);
+}
+
+/** If Google Maps does not take over the screen, open the https directions link. */
+export function scheduleIOSMapsHttpsFallback(httpsUrl: string, waitMs = 1500): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  let cancelled = false;
+  const cancel = () => {
+    cancelled = true;
+  };
+  const onVisibility = () => {
+    if (document.visibilityState === 'hidden') cancel();
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('pagehide', cancel, {once: true});
+  window.addEventListener('blur', cancel, {once: true});
+  window.setTimeout(() => {
+    document.removeEventListener('visibilitychange', onVisibility);
+    if (!cancelled && document.visibilityState === 'visible') {
+      window.location.assign(httpsUrl);
+    }
+  }, waitMs);
 }
 
 export interface GoogleMapsRouteSegment {
