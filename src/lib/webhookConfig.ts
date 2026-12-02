@@ -8,13 +8,13 @@ export interface WebhookConfigStatus {
 }
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
-  if (!supabase) throw new Error('Supabase n�o configurado.');
+  if (!supabase) throw new Error('Supabase não configurado.');
   const {data, error} = await supabase.functions.invoke('webhook-config', {body});
   if (error) {
     const response = error.context as Response | undefined;
     const detail = response && typeof response.json === 'function'
       ? await response.json().catch(() => null) as {error?: string} | null : null;
-    throw new Error(detail?.error || 'N�o foi poss�vel acessar a configura��o.');
+    throw new Error(detail?.error || 'Não foi possível acessar a configuração.');
   }
   if (data?.error) throw new Error(data.error);
   return data as T;
