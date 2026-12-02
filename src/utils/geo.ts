@@ -123,7 +123,6 @@ export function buildSingleStopGoogleMapsWebUrl(
     api: '1',
     destination: `${stop.lat},${stop.lng}`,
     travelmode: 'driving',
-    dir_action: 'navigate',
   });
   if (origin && isValidCoordinates(origin.lat, origin.lng)) {
     params.set('origin', `${origin.lat},${origin.lng}`);
@@ -135,10 +134,8 @@ export function buildSingleStopGoogleMapsUrl(
   stop: {lat: number; lng: number},
   origin?: Coordinates | null
 ): string {
-  // navigator.onLine stays true on iPhone when the signal is too weak to load
-  // a route. The https directions link then opens Google Maps and sits on
-  // "Carregando...". The native scheme always hands the coordinates to the app.
-  if (isIOSDevice()) return buildNativeIOSGoogleMapsUrl(stop);
+  // Use the same universal directions link on iPhone and Android. Google Maps
+  // opens the route preview and the driver confirms by tapping "Iniciar".
   return buildSingleStopGoogleMapsWebUrl(stop, origin);
 }
 
@@ -181,7 +178,6 @@ export function buildChunkedGoogleMapsRouteLinks(
       api: '1',
       destination: `${destination.lat},${destination.lng}`,
       travelmode: 'driving',
-      dir_action: 'navigate',
     });
 
     if (idx === 0) {

@@ -49,6 +49,19 @@ export function LeafletMap({
   const mapRef = useRef<L.Map | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
   const hasFittedRef = useRef<string>('');
+  const routeStopsKey = stops.map((stop) =>
+    [stop.stopId, stop.lat, stop.lng, stop.status, stop.nome, stop.cidade].join(':')
+  ).join('|');
+  const routeGeometryKey = stops.map((stop) =>
+    [stop.stopId, stop.lat, stop.lng].join(':')
+  ).join('|');
+  const manualOrderKey = manualOrderIds.join('|');
+  const pickUserPositionKey = pickUserPosition
+    ? `${pickUserPosition.lat}:${pickUserPosition.lng}`
+    : '';
+  const pickedPositionKey = pickedPosition
+    ? `${pickedPosition.lat}:${pickedPosition.lng}`
+    : '';
   const onPickRef = useRef(onPickCoordinates);
   const onSelectStopRef = useRef(onSelectStop);
 
@@ -64,10 +77,15 @@ export function LeafletMap({
       zoom: DEFAULT_ZOOM,
       zoomControl: false,
       attributionControl: false,
+      fadeAnimation: false,
+      zoomAnimation: false,
+      markerZoomAnimation: false,
     });
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
+      updateWhenIdle: true,
+      keepBuffer: 4,
     }).addTo(map);
 
     const group = L.layerGroup().addTo(map);
@@ -85,8 +103,12 @@ export function LeafletMap({
 
     map.on('click', handleClick);
 
+    let resizeFrame = 0;
     const resizeObserver = new ResizeObserver(() => {
-      map.invalidateSize();
+      cancelAnimationFrame(resizeFrame);
+      resizeFrame = requestAnimationFrame(() => {
+        map.invalidateSize({animate: false, pan: false});
+      });
     });
     resizeObserver.observe(el);
 
@@ -94,6 +116,7 @@ export function LeafletMap({
 
     return () => {
       resizeObserver.disconnect();
+      cancelAnimationFrame(resizeFrame);
       map.off('click', handleClick);
       map.remove();
       mapRef.current = null;
@@ -202,11 +225,11 @@ export function LeafletMap({
     }
   }, [
     mode,
-    stops,
+    routeStopsKey,
     currentDestinationStopId,
-    pickUserPosition,
-    pickedPosition,
-    manualOrderIds,
+    pickUserPositionKey,
+    pickedPositionKey,
+    manualOrderKey,
     manualOrderingActive,
   ]);
 
@@ -214,7 +237,6 @@ export function LeafletMap({
     const map = mapRef.current;
     if (!map) return;
 
-    let secondFrame = 0;
     const fitRouteInCurrentSize = () => {
       if (mode !== 'route') return;
       const points = stops.map((stop): [number, number] => [stop.lat, stop.lng]);
@@ -229,37 +251,32 @@ export function LeafletMap({
         });
       }
     };
-    const refreshSizeAndTiles = () => {
+    const refreshSize = () => {
       map.invalidateSize({animate: false, pan: false});
-      map.eachLayer((layer) => {
-        if (layer instanceof L.TileLayer) layer.redraw();
-      });
     };
 
-    const firstFrame = requestAnimationFrame(() => {
-      refreshSizeAndTiles();
-      fitRouteInCurrentSize();
-      secondFrame = requestAnimationFrame(() => {
-        refreshSizeAndTiles();
-        fitRouteInCurrentSize();
-      });
-    });
+    const firstFrame = requestAnimationFrame(refreshSize);
     const delayedRefresh = window.setTimeout(() => {
-      refreshSizeAndTiles();
+      refreshSize();
       fitRouteInCurrentSize();
-    }, 250);
+    }, 160);
+    let resizeFrame = 0;
+    const handleResize = () => {
+      cancelAnimationFrame(resizeFrame);
+      resizeFrame = requestAnimationFrame(refreshSize);
+    };
 
-    window.addEventListener('resize', refreshSizeAndTiles);
-    window.addEventListener('orientationchange', refreshSizeAndTiles);
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
 
     return () => {
       cancelAnimationFrame(firstFrame);
-      cancelAnimationFrame(secondFrame);
+      cancelAnimationFrame(resizeFrame);
       window.clearTimeout(delayedRefresh);
-      window.removeEventListener('resize', refreshSizeAndTiles);
-      window.removeEventListener('orientationchange', refreshSizeAndTiles);
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
     };
-  }, [className, mode, stops]);
+  }, [className, mode, routeGeometryKey]);
 
   return (
     <div
