@@ -49,9 +49,24 @@ const keyFor = (userId: string) => `ri_offline_v1:${userId}`;
 const webhookKeyFor = (userId: string) => `ri_webhook_status_v1:${userId}`;
 const WEBHOOK_HISTORY_LIMIT = 10;
 
+function repairWebhookHistoryText(value: string): string {
+  return value
+    .replace(/Retorno � Empresa/gi, 'Retorno à Empresa')
+    .replace(/Retorno � F�brica/gi, 'Retorno à Fábrica')
+    .replace(/Parada conclu�da/gi, 'Parada concluída')
+    .replace(/F�brica/gi, 'Fábrica')
+    .replace(/Pr�xima/gi, 'Próxima')
+    .replace(/Endere�o/gi, 'Endereço');
+}
+
 function normalizeWebhookHistory(history: WebhookHistoryItem[]): WebhookHistoryItem[] {
   const unique = new Map<string, WebhookHistoryItem>();
-  history.forEach((item) => {
+  history.forEach((rawItem) => {
+    const item = {
+      ...rawItem,
+      targetName: repairWebhookHistoryText(rawItem.targetName || ''),
+      eventLabel: rawItem.eventLabel ? repairWebhookHistoryText(rawItem.eventLabel) : rawItem.eventLabel,
+    };
     const previous = unique.get(item.eventId);
     if (!previous || Date.parse(item.updatedAt) >= Date.parse(previous.updatedAt)) {
       unique.set(item.eventId, item);
