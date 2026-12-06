@@ -242,6 +242,19 @@ Deno.serve(async (request) => {
         tempo_calculado_minutos: calculatedMinutes,
         tempo_adicional_minutos: !next && finalDestination ? additionalMinutes : null,
         tempo_restante_minutos: remainingMinutes,
+        // Aliases explícitos para automações que não conhecem os nomes anteriores.
+        tempo_extra_minutos: !next && finalDestination ? additionalMinutes : null,
+        tempo_total_minutos: remainingMinutes,
+        tempo_total: durationText,
+        tempo_detalhado: calculatedMinutes == null || remainingMinutes == null
+          ? null
+          : `${calculatedMinutes} min calculado + ${additionalMinutes} min extra = ${remainingMinutes} min total`,
+        tempos: {
+          calculado_minutos: calculatedMinutes,
+          extra_minutos: !next && finalDestination ? additionalMinutes : null,
+          total_minutos: remainingMinutes,
+          total_formatado: durationText,
+        },
         destino_final_tipo: !next ? finalDestination?.type ?? null : null,
         retornando_empresa: !next && finalDestination?.type === 'fabrica',
         indo_para_casa: !next && finalDestination?.type === 'casa',
