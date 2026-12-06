@@ -381,3 +381,54 @@ html.theme-light body {
 .theme-light .app-modal-backdrop > [role="dialog"] {
   box-shadow: 0 18px 60px rgba(30, 45, 34, 0.18);
 }
+
+
+/* Light surfaces used by route details, action cards and status panels. */
+.theme-light [class~="bg-[#0b100d]"],
+.theme-light [class~="bg-[#0d100e]/95"],
+.theme-light [class~="bg-[#101612]"],
+.theme-light [class~="bg-[#101a13]"],
+.theme-light [class~="bg-[#111512]"],
+.theme-light [class~="bg-[#121613]"],
+.theme-light [class~="bg-[#181d19]"],
+.theme-light [class~="bg-[#181f19]"],
+.theme-light [class~="bg-[#182118]"],
+.theme-light [class~="bg-[#1c261d]"] {
+  background-color: #ffffff !important;
+}
+
+.theme-light [class~="bg-[#14251a]"],
+.theme-light [class~="bg-[#15200f]"],
+.theme-light [class~="bg-[#1b2815]"],
+.theme-light [class~="bg-[#1b2a24]"],
+.theme-light [class~="bg-[#1b3022]"],
+.theme-light [class~="bg-[#1d2d14]"],
+.theme-light [class~="bg-[#25351d]"] {
+  background-color: #edf5ee !important;
+}
+
+.theme-light [class~="bg-[#160d08]"],
+.theme-light [class~="bg-[#2b1718]"],
+.theme-light [class~="bg-[#382021]"] {
+  background-color: #fff0ef !important;
+}
+
+.theme-light [class~="border-[#202721]"],
+.theme-light [class~="border-[#254032]"],
+.theme-light [class~="border-[#262f27]"],
+.theme-light [class~="border-[#26352b]"],
+.theme-light [class~="border-[#2e382f]"],
+.theme-light [class~="border-[#323d33]"],
+.theme-light [class~="border-[#34463a]"],
+.theme-light [class~="border-[#39423b]"] {
+  border-color: #d6ded5 !important;
+}
+
+.theme-light [class~="text-[#6f7871]"],
+.theme-light [class~="text-[#879389]"],
+.theme-light [class~="text-[#8c978e]"],
+.theme-light [class~="text-[#b7c0b8]"],
+.theme-light [class~="text-[#c8d0c9]"],
+.theme-light [class~="text-[#e3e8e2]"] {
+  color: #647067 !important;
+}
