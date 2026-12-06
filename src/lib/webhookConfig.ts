@@ -29,11 +29,12 @@ export function saveWebhookConfig(url: string, key: string) {
 }
 
 export function notifyDelivery(routeId: string, stopId: string, completedAt: string, eventId: string,
-  remainingDurationSec?: number, finalDestinationType?: 'factory' | 'home') {
+  remainingDurationSec?: number, finalDestinationType?: 'factory' | 'home', additionalMinutes?: number) {
   return call<{sent?: boolean; skipped?: boolean}>({
     action: 'notify', routeId, stopId, completedAt, eventId,
     ...(remainingDurationSec == null ? {} : {remainingDurationSec: String(remainingDurationSec)}),
     ...(finalDestinationType ? {finalDestinationType} : {}),
+    ...(additionalMinutes == null ? {} : {additionalMinutes}),
   });
 }
 

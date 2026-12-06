@@ -7,8 +7,8 @@ import {notifyCancellation, notifyDelivery, notifyReturn} from './webhookConfig.
 export type PendingChange =
   | {id: string; kind: 'saveMarmoraria'; value: Marmoraria}
   | {id: string; kind: 'deleteMarmoraria'; value: string}
-  | {id: string; kind: 'saveRoute'; value: RoutePlan; previousStopIds: string[]; notifyStopId?: string; notifyAt?: string; deliveryReturnDurationSec?: number; deliveryFinalDestinationType?: 'factory' | 'home'; notifyReturnAt?: string; returnDurationSec?: number; notifyCancellationAt?: string; cancellationNotice?: CancellationNotice}
-  | {id: string; kind: 'notifyDelivery'; routeId: string; stopId: string; completedAt: string; remainingDurationSec?: number; finalDestinationType?: 'factory' | 'home'}
+  | {id: string; kind: 'saveRoute'; value: RoutePlan; previousStopIds: string[]; notifyStopId?: string; notifyAt?: string; deliveryReturnDurationSec?: number; deliveryFinalDestinationType?: 'factory' | 'home'; deliveryAdditionalMinutes?: number; notifyReturnAt?: string; returnDurationSec?: number; notifyCancellationAt?: string; cancellationNotice?: CancellationNotice}
+  | {id: string; kind: 'notifyDelivery'; routeId: string; stopId: string; completedAt: string; remainingDurationSec?: number; finalDestinationType?: 'factory' | 'home'; additionalMinutes?: number}
   | {id: string; kind: 'notifyReturn'; routeId: string; startedAt: string; remainingDurationSec?: number}
   | {id: string; kind: 'notifyCancellation'; routeId: string; cancelledAt: string; notice?: CancellationNotice}
   | {id: string; kind: 'deleteRoute'; value: string}
@@ -47,6 +47,20 @@ interface OfflineSnapshot {
 const lastUserKey = 'ri_last_authenticated_user_v1';
 const keyFor = (userId: string) => `ri_offline_v1:${userId}`;
 const webhookKeyFor = (userId: string) => `ri_webhook_status_v1:${userId}`;
+const WEBHOOK_HISTORY_LIMIT = 10;
+
+function normalizeWebhookHistory(history: WebhookHistoryItem[]): WebhookHistoryItem[] {
+  const unique = new Map<string, WebhookHistoryItem>();
+  history.forEach((item) => {
+    const previous = unique.get(item.eventId);
+    if (!previous || Date.parse(item.updatedAt) >= Date.parse(previous.updatedAt)) {
+      unique.set(item.eventId, item);
+    }
+  });
+  return [...unique.values()]
+    .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt))
+    .slice(0, WEBHOOK_HISTORY_LIMIT);
+}
 
 export function readWebhookStatus(userId: string): WebhookDispatchStatus | null {
   try {
@@ -54,13 +68,13 @@ export function readWebhookStatus(userId: string): WebhookDispatchStatus | null 
     if (!raw) return null;
     const status = JSON.parse(raw) as WebhookDispatchStatus;
     if (!['pending', 'sent', 'failed'].includes(status.state)) return null;
-    return {...status, history: Array.isArray(status.history) ? status.history.slice(0, 5) : []};
+    return {...status, history: normalizeWebhookHistory(Array.isArray(status.history) ? status.history : [])};
   } catch {return null;}
 }
 
 function writeWebhookStatus(userId: string, status: WebhookDispatchStatus): void {
   try {
-    localStorage.setItem(webhookKeyFor(userId), JSON.stringify({...status, history: status.history.slice(0, 5)}));
+    localStorage.setItem(webhookKeyFor(userId), JSON.stringify({...status, history: normalizeWebhookHistory(status.history)}));
   } catch { /* storage unavailable */ }
 }
 
@@ -122,7 +136,8 @@ export function queueChange(userId: string, profile: Profile, data: AppData,
     pending.push({id: eventId, kind: 'notifyDelivery', routeId: change.value.id,
       stopId: change.notifyStopId, completedAt: change.notifyAt,
       remainingDurationSec: change.deliveryReturnDurationSec,
-      finalDestinationType: change.deliveryFinalDestinationType});
+      finalDestinationType: change.deliveryFinalDestinationType,
+      additionalMinutes: change.deliveryAdditionalMinutes});
     const stop = change.value.stops.find((item) => item.stopId === change.notifyStopId);
     queuedEvents.push({
       eventId,
@@ -175,7 +190,7 @@ export function queueChange(userId: string, profile: Profile, data: AppData,
       state: 'pending',
       updatedAt: new Date().toISOString(),
       pending: pending.filter((item) => item.kind === 'notifyDelivery' || item.kind === 'notifyReturn' || item.kind === 'notifyCancellation').length,
-      history: [...queuedEvents].reverse().concat(previous?.history || []).slice(0, 5),
+      history: normalizeWebhookHistory([...queuedEvents, ...(previous?.history || [])]),
     });
   }
   return pending.length;
@@ -187,7 +202,7 @@ async function applyChange(change: PendingChange): Promise<void | WebhookDispatc
     case 'deleteMarmoraria': return deleteMarmoraria(change.value);
     case 'saveRoute': return saveRoute(change.value, change.previousStopIds);
     case 'notifyDelivery': return notifyDelivery(change.routeId, change.stopId, change.completedAt, change.id,
-      change.remainingDurationSec, change.finalDestinationType);
+      change.remainingDurationSec, change.finalDestinationType, change.additionalMinutes);
     case 'notifyReturn': return notifyReturn(change.routeId, change.startedAt, change.id, change.remainingDurationSec);
     case 'notifyCancellation': return notifyCancellation(change.routeId, change.cancelledAt, change.id, change.notice);
     case 'deleteRoute': return deleteRoute(change.value);

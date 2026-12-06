@@ -1,4 +1,4 @@
-import {AlertCircle, BarChart3, Check, CheckCircle2, Loader2, LogOut, MapPin, Route as RouteIcon, Send, Settings, WifiOff, X} from 'lucide-react';
+import {AlertCircle, BarChart3, Check, CheckCircle2, Loader2, LogOut, MapPin, Moon, Route as RouteIcon, Send, Settings, Sun, WifiOff, X} from 'lucide-react';
 import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AddressesView} from './components/AddressesView.tsx';
 import {LoginScreen} from './components/LoginScreen.tsx';
@@ -30,6 +30,17 @@ import {collectionsFromRoutes} from './utils/collections.ts';
 const THIAGO_USER_ID = '1e5dc7d4-d1a1-47c4-b06b-21b2021b77ec';
 const GEO_POSITION_CACHE_KEY = 'rota-italik:last-position:v1';
 const GEO_POSITION_CACHE_MAX_AGE = 30 * 60 * 1000;
+const APP_THEME_KEY = 'rota-italik:theme:v1';
+
+type AppTheme = 'dark' | 'light';
+
+const readInitialTheme = (): AppTheme => {
+  try {
+    return localStorage.getItem(APP_THEME_KEY) === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+};
 
 const loadRouteDetailView = () => import('./components/RouteDetailView.tsx');
 const RouteDetailView = lazy(() => loadRouteDetailView()
@@ -101,6 +112,7 @@ const webhookStateLabel: Record<WebhookHistoryItem['state'], string> = {
 
 export default function App() {
   const isOnline = useOnlineStatus();
+  const [theme, setTheme] = useState<AppTheme>(readInitialTheme);
   const [userId, setUserId] = useState<string | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [remote, setRemote] = useState<AppData | null>(null);
@@ -110,11 +122,26 @@ export default function App() {
   const [syncing, setSyncing] = useState(false);
   const [webhookStatus, setWebhookStatus] = useState<WebhookDispatchStatus | null>(null);
   const [webhookPanelOpen, setWebhookPanelOpen] = useState(false);
-  const [completionToConfirm, setCompletionToConfirm] = useState<{routeId: string; stopId: string; name: string; returnDurationSec?: number; step: 'notice' | 'destination'} | null>(null);
+  const [completionToConfirm, setCompletionToConfirm] = useState<{
+    routeId: string;
+    stopId: string;
+    name: string;
+    returnDurationSec?: number;
+    step: 'notice' | 'destination' | 'additional_time';
+    finalDestinationType?: FinalDestinationType;
+  } | null>(null);
   const [finalDestinationSaving, setFinalDestinationSaving] = useState(false);
   const finalDestinationEstimateRef = useRef(new Map<string, Promise<number | undefined>>());
   const syncingRef = useRef(false);
   const syncAgainRef = useRef(false);
+
+  useEffect(() => {
+    const light = theme === 'light';
+    document.documentElement.classList.toggle('theme-light', light);
+    document.documentElement.style.colorScheme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#f4f6f2' : '#0d100e');
+    try {localStorage.setItem(APP_THEME_KEY, theme);} catch { /* storage unavailable */ }
+  }, [theme]);
 
   const syncOfflineData = useCallback(async (id: string) => {
     if (!navigator.onLine || syncingRef.current) return;
@@ -549,7 +576,7 @@ export default function App() {
     return () => navigator.geolocation.clearWatch(watchId);
   }, [shouldWatchGeo, geoTrackingEnabled, commitGeoPosition, requestGeolocation]);
 
-  const persistRouteUpdate = useCallback((updatedRoute: RoutePlan, completedStopId?: string, sendReturnNotice = false, returnDurationSec?: number, sendCancellationNotice = false, cancellationNotice?: CancellationNotice, deliveryReturnDurationSec?: number, deliveryFinalDestinationType?: FinalDestinationType) => {
+  const persistRouteUpdate = useCallback((updatedRoute: RoutePlan, completedStopId?: string, sendReturnNotice = false, returnDurationSec?: number, sendCancellationNotice = false, cancellationNotice?: CancellationNotice, deliveryReturnDurationSec?: number, deliveryFinalDestinationType?: FinalDestinationType, deliveryAdditionalMinutes?: number) => {
     const previous = remote?.routes.find((r) => r.id === updatedRoute.id);
     if (!remote) return;
     const nextData = {...remote, routes: remote.routes.map((r) => r.id === updatedRoute.id ? updatedRoute : r)};
@@ -559,6 +586,7 @@ export default function App() {
       notifyAt: completedStopId ? updatedRoute.stops.find((s) => s.stopId === completedStopId)?.updatedAt : undefined,
       deliveryReturnDurationSec: completedStopId ? deliveryReturnDurationSec : undefined,
       deliveryFinalDestinationType: completedStopId ? deliveryFinalDestinationType : undefined,
+      deliveryAdditionalMinutes: completedStopId ? deliveryAdditionalMinutes : undefined,
       notifyReturnAt: sendReturnNotice ? updatedRoute.updatedAt : undefined,
       returnDurationSec: sendReturnNotice ? returnDurationSec : undefined,
       notifyCancellationAt: sendCancellationNotice ? updatedRoute.updatedAt : undefined,
@@ -862,7 +890,8 @@ export default function App() {
     sendNotice = false,
     cancellationNotice?: CancellationNotice,
     deliveryReturnDurationSec?: number,
-    finalDestinationType?: FinalDestinationType
+    finalDestinationType?: FinalDestinationType,
+    additionalMinutes?: number
   ) => {
     const target = routes.find((r) => r.id === routeId);
     if (!target) return;
@@ -906,7 +935,8 @@ export default function App() {
       target.stops.find((s) => s.stopId === stopId)?.status !== 'concluida' ? stopId : undefined,
       false, undefined, sendCancellation, sendCancellation ? cancellationNotice : undefined,
       pending.length === 0 ? deliveryReturnDurationSec : undefined,
-      pending.length === 0 ? finalDestinationType : undefined);
+      pending.length === 0 ? finalDestinationType : undefined,
+      pending.length === 0 ? additionalMinutes : undefined);
   };
 
   const requestStopStatusUpdate = (routeId: string, stopId: string,
@@ -959,15 +989,22 @@ export default function App() {
     setCompletionToConfirm(null);
   };
 
-  const confirmFinalDestination = async (type: FinalDestinationType) => {
+  const selectFinalDestination = (type: FinalDestinationType) => {
     if (!completionToConfirm || finalDestinationSaving) return;
+    void estimateFinalDestinationDuration(completionToConfirm.routeId, completionToConfirm.stopId, type);
+    setCompletionToConfirm({...completionToConfirm, step: 'additional_time', finalDestinationType: type});
+  };
+
+  const confirmAdditionalTime = async (additionalMinutes: 5 | 10 | 15) => {
+    if (!completionToConfirm || !completionToConfirm.finalDestinationType || finalDestinationSaving) return;
+    const type = completionToConfirm.finalDestinationType;
     setFinalDestinationSaving(true);
     try {
       const selectedDuration = type === 'factory' && completionToConfirm.returnDurationSec
         ? completionToConfirm.returnDurationSec
         : await estimateFinalDestinationDuration(completionToConfirm.routeId, completionToConfirm.stopId, type);
       handleUpdateStopStatus(completionToConfirm.routeId, completionToConfirm.stopId, 'concluida', true,
-        undefined, selectedDuration, type);
+        undefined, selectedDuration, type, additionalMinutes);
       setCompletionToConfirm(null);
     } catch (error) {
       reportError(error);
@@ -1071,9 +1108,7 @@ export default function App() {
           ? {label: 'Enviado', title: 'Último webhook encaminhado', color: 'text-[#baff27]', icon: CheckCircle2}
           : {label: 'Webhook', title: 'Nenhum webhook pendente', color: 'text-[#6f7a71]', icon: Send};
   const webhookHistory = webhookStatus?.history || [];
-  const webhookCurrentItem = webhookHistory.find((item) => item.state === webhookStatus?.state)
-    || webhookHistory[0]
-    || null;
+  const webhookCurrentItem = webhookHistory[0] || null;
   const webhookTarget = webhookCurrentItem
     ? webhookCurrentItem.kind === 'return' ? 'Retorno' : webhookCurrentItem.kind === 'cancellation' ? 'Cancelamento' : webhookCurrentItem.targetName
     : '';
@@ -1135,8 +1170,14 @@ export default function App() {
             )}
           </div>
 
-          <div className="absolute right-4 flex items-center gap-3 sm:right-6">
-            <button type="button" onClick={() => {clearLastOfflineUser(); setUserId(null); void supabase?.auth.signOut({scope: 'local'});}} aria-label="Sair da conta" title={`Sair (${profile.display_name})`} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[#9aa59c] hover:text-[#ff873f]"><LogOut className="h-4 w-4" /></button>
+          <div className="absolute right-4 flex items-center gap-1 sm:right-6 sm:gap-2">
+            <button type="button" onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
+              aria-label={theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo escuro'}
+              title={theme === 'dark' ? 'Modo claro' : 'Modo escuro'}
+              className="inline-flex min-h-[44px] min-w-[40px] items-center justify-center rounded-xl text-[#9aa59c] hover:bg-[#202721] hover:text-[#baff27]">
+              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+            <button type="button" onClick={() => {clearLastOfflineUser(); setUserId(null); void supabase?.auth.signOut({scope: 'local'});}} aria-label="Sair da conta" title={`Sair (${profile.display_name})`} className="inline-flex min-h-[44px] min-w-[40px] items-center justify-center rounded-xl text-[#9aa59c] hover:text-[#ff873f]"><LogOut className="h-4 w-4" /></button>
             {profile.role === 'admin' && <button
               type="button"
               onClick={() => setSettingsOpen(true)}
@@ -1159,7 +1200,7 @@ export default function App() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 id="webhook-history-title" className="text-lg font-bold text-[#f3f5f2]">Envios do webhook</h2>
-                <p className="mt-1 text-xs text-[#9aa59c]">Últimos cinco avisos gerados pelo aplicativo.</p>
+                <p className="mt-1 text-xs text-[#9aa59c]">Últimos 10 avisos gerados pelo aplicativo.</p>
               </div>
               <button type="button" onClick={() => setWebhookPanelOpen(false)} aria-label="Fechar histórico do webhook" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#9aa59c] hover:bg-[#202721] hover:text-[#f3f5f2]"><X className="h-4 w-4" /></button>
             </div>
@@ -1248,7 +1289,6 @@ export default function App() {
                 <RoutesListView
                   routes={routes}
                   company={company}
-                  home={home}
                   distances={routeDistances}
                   onOpenRoute={handleOpenRoute}
                   onCreateRoute={() => setCreateRouteOpen(true)}
@@ -1379,17 +1419,34 @@ export default function App() {
                 <X className="h-4 w-4" />Cancelar
               </button>
             </div>
-            </> : <>
+            </> : completionToConfirm.step === 'destination' ? <>
               <h2 id="completion-notice-title" className="text-base font-bold text-[#f3f5f2]">Qual ser&aacute; o pr&oacute;ximo destino?</h2>
-              <p className="mt-2 text-sm text-[#b7c1b8]">Essa localiza&ccedil;&atilde;o e o tempo restante ser&atilde;o enviados no aviso da &uacute;ltima entrega.</p>
+              <p className="mt-2 text-sm text-[#b7c1b8]">Essa localiza&ccedil;&atilde;o ser&aacute; enviada no aviso da &uacute;ltima entrega.</p>
               <div className="mt-5 flex flex-col gap-2">
-                {company && <button type="button" onClick={() => void confirmFinalDestination('factory')} disabled={finalDestinationSaving}
-                  className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-[#baff27] px-4 text-sm font-bold text-[#0d100e] disabled:opacity-60"><MapPin className="h-4 w-4" />{finalDestinationSaving ? 'Calculando tempo...' : 'Fábrica'}</button>}
-                {home && <button type="button" onClick={() => void confirmFinalDestination('home')} disabled={finalDestinationSaving}
-                  className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl border border-[#ff873f] px-4 text-sm font-bold text-[#ff873f] disabled:opacity-60"><MapPin className="h-4 w-4" />{finalDestinationSaving ? 'Calculando tempo...' : 'Casa'}</button>}
-                <button type="button" disabled={finalDestinationSaving} onClick={() => setCompletionToConfirm({...completionToConfirm, step: 'notice'})}
+                {company && <button type="button" onClick={() => selectFinalDestination('factory')}
+                  className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-[#baff27] px-4 text-sm font-bold text-[#0d100e]"><MapPin className="h-4 w-4" />Fábrica</button>}
+                {home && <button type="button" onClick={() => selectFinalDestination('home')}
+                  className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl border border-[#ff873f] px-4 text-sm font-bold text-[#ff873f]"><MapPin className="h-4 w-4" />Casa</button>}
+                <button type="button" onClick={() => setCompletionToConfirm({...completionToConfirm, step: 'notice', finalDestinationType: undefined})}
                   className="inline-flex min-h-[42px] w-full items-center justify-center text-sm text-[#9aa59c]">Voltar</button>
               </div>
+            </> : <>
+              <h2 id="completion-notice-title" className="text-base font-bold text-[#f3f5f2]">Quanto tempo adicional?</h2>
+              <p className="mt-2 text-sm text-[#b7c1b8]">Esse tempo ser&aacute; informado somente no webhook e somado ao tempo calculado.</p>
+              <div className="mt-5 grid grid-cols-3 gap-2">
+                {([5, 10, 15] as const).map((minutes) => (
+                  <button key={minutes} type="button" disabled={finalDestinationSaving}
+                    onClick={() => void confirmAdditionalTime(minutes)}
+                    className="inline-flex min-h-[52px] items-center justify-center rounded-xl border border-[#baff27]/50 bg-[#baff27]/10 text-sm font-bold text-[#baff27] disabled:opacity-60">
+                    {minutes} min
+                  </button>
+                ))}
+              </div>
+              <button type="button" disabled={finalDestinationSaving}
+                onClick={() => setCompletionToConfirm({...completionToConfirm, step: 'destination', finalDestinationType: undefined})}
+                className="mt-3 inline-flex min-h-[42px] w-full items-center justify-center text-sm text-[#9aa59c]">
+                {finalDestinationSaving ? 'Enviando...' : 'Voltar'}
+              </button>
             </>}
           </div>
         </div>

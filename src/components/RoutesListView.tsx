@@ -1,13 +1,12 @@
-import {Navigation, Plus, Route as RouteIcon} from 'lucide-react';
-import {COMPANY_DESTINATION_ID, getArrivedStopId, HOME_DESTINATION_ID} from '../types.ts';
+import {Plus, Route as RouteIcon} from 'lucide-react';
+import {getArrivedStopId} from '../types.ts';
 import type {CompanyLocation, RoutePlan} from '../types.ts';
 import type {RouteDistance} from '../hooks/useRouteDistances.ts';
-import {formatDistancePt, formatDurationPt} from '../utils/geo.ts';
+import {formatDistancePt} from '../utils/geo.ts';
 
 interface RoutesListViewProps {
   routes: RoutePlan[];
   company: CompanyLocation | null;
-  home: CompanyLocation | null;
   distances: Record<string, RouteDistance>;
   onOpenRoute: (routeId: string) => void;
   onCreateRoute: () => void;
@@ -16,7 +15,6 @@ interface RoutesListViewProps {
 export function RoutesListView({
   routes,
   company,
-  home,
   distances,
   onOpenRoute,
   onCreateRoute,
@@ -54,16 +52,10 @@ export function RoutesListView({
           {routes.map((route) => {
             const totalStops = route.stops.length;
             const metrics = distances[route.id];
-            const currentDest = route.stops.find(
-              (s) => s.stopId === route.currentDestinationStopId && s.status === 'pendente'
-            );
             const arrivedStop = route.stops.find(
               (s) => s.stopId === getArrivedStopId(route.currentDestinationStopId) && s.status === 'pendente'
             );
             const completed = route.stops.length > 0 && route.stops.every((s) => s.status === 'concluida');
-            const returningToFinalDestination =
-              route.currentDestinationStopId === COMPANY_DESTINATION_ID ||
-              route.currentDestinationStopId === HOME_DESTINATION_ID;
 
             return (
               <li key={route.id} style={{contentVisibility: 'auto', containIntrinsicSize: '76px'}} className="overflow-hidden rounded-2xl border border-[#242c25] bg-[#151a16]">
@@ -90,24 +82,8 @@ export function RoutesListView({
                       <p className="mt-1.5 text-xs font-semibold text-[#baff27]">
                         {route.activeDriverName} chegou em {arrivedStop.nome}
                       </p>
-                    ) : (currentDest || (company && route.currentDestinationStopId === COMPANY_DESTINATION_ID) || (home && route.currentDestinationStopId === HOME_DESTINATION_ID)) && route.activeDriverName && (
-                      <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#ff873f]">
-                        <Navigation className="h-3.5 w-3.5 shrink-0" />
-                        <span>
-                          {route.activeDriverName}{currentDest ? '' : ' -'} em rota para {currentDest?.nome || (route.currentDestinationStopId === HOME_DESTINATION_ID ? home?.name : company?.name)}
-                        </span>
-                      </p>
-                    )}
+) : null}
                   </div>
-                  {route.status !== 'finalizada' &&
-                    (route.stops.some((stop) => stop.status === 'pendente') || returningToFinalDestination) && (
-                    <div className="shrink-0 border-l border-[#2b352d] pl-3 text-right">
-                      <p className="text-[9px] font-semibold uppercase tracking-wider text-[#7f8b81]">Tempo restante</p>
-                      <p className="mt-1 whitespace-nowrap text-lg font-extrabold leading-none text-[#baff27] tabular-nums">
-                        {metrics?.remainingDurationSec ? formatDurationPt(metrics.remainingDurationSec) : '...'}
-                      </p>
-                    </div>
-                  )}
                 </button>
               </li>
             );

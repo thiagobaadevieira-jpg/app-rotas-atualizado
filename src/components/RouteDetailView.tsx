@@ -1,6 +1,5 @@
 import {
   Check,
-  Clock,
   Edit3,
   ExternalLink,
   GripVertical,
@@ -29,7 +28,6 @@ import {
   buildSingleStopGoogleMapsWebUrl,
   scheduleIOSMapsHttpsFallback,
   fetchRouteLegEstimates,
-  formatDurationPt,
   organizeStopsByTravelTime,
 } from '../utils/geo.ts';
 import type {RouteEstimatesResult} from '../utils/geo.ts';
@@ -65,10 +63,6 @@ interface RouteDetailViewProps {
     returnDurationSec?: number
   ) => void;
   onOpenWhatsApp: (stop: RouteStop) => void;
-}
-
-interface IncomingLegInfo {
-  remainingDurationSec: number;
 }
 
 function DirectMapsLink({
@@ -113,7 +107,6 @@ interface DraggableStopItemProps {
   isArrived: boolean;
   hasPhone: boolean;
   isDragging: boolean;
-  incomingLeg: IncomingLegInfo | null;
   returnDurationSec?: number;
   routeId: string;
   canDelete: boolean;
@@ -140,7 +133,6 @@ function DraggableStopItem({
   isArrived,
   hasPhone,
   isDragging,
-  incomingLeg,
   returnDurationSec,
   routeId,
   canDelete,
@@ -187,12 +179,6 @@ function DraggableStopItem({
             <p className="truncate text-sm font-bold leading-tight text-[#f3f5f2]">
               {stop.nome}
               <span className="ml-1 font-normal text-[#9aa59c]">· {stop.cidade}</span>
-            </p>
-            <p className="mt-1 flex items-center gap-1 text-[10px] leading-none text-[#9aa59c] tabular-nums">
-              <Clock className="h-3 w-3 shrink-0" />
-              {incomingLeg
-                ? <>Tempo restante: {formatDurationPt(incomingLeg.remainingDurationSec)}</>
-                : <>Tempo restante: aguardando GPS</>}
             </p>
           </div>
         </div>
@@ -900,18 +886,6 @@ export function RouteDetailView({
                     className="space-y-2.5"
                   >
                     {orderedPending.map((stop, idx) => {
-                      let incomingLeg: IncomingLegInfo | null = null;
-                      if (estimates && userPosition) {
-                        const legIndex = idx;
-                        const leg = estimates.legs[legIndex];
-                        if (leg) {
-                          const remainingDurationSec = estimates.legs
-                            .slice(0, legIndex + 1)
-                            .reduce((sum, item) => sum + item.durationSec, 0);
-                          incomingLeg = {remainingDurationSec};
-                        }
-                      }
-
                       return (
                         <DraggableStopItem
                           key={stop.stopId}
@@ -922,7 +896,6 @@ export function RouteDetailView({
                           isArrived={stop.stopId === getArrivedStopId(route.currentDestinationStopId)}
                           hasPhone={hasPhoneFor(stop)}
                           isDragging={draggingStopId === stop.stopId}
-                          incomingLeg={incomingLeg}
                           returnDurationSec={finalStopReturnDurationSec}
                           routeId={route.id}
                           canDelete={canDelete}
@@ -964,11 +937,6 @@ export function RouteDetailView({
                       <p className="text-sm font-bold text-[#f3f5f2]">{finalDestinationType === 'home' ? 'Volta para casa' : 'Volta \u00e0 f\u00e1brica'} - {finalDestination.name}</p>
                       {finalDestination.address && <p className="text-xs text-[#9aa59c]">{finalDestination.address}</p>}
                       {finalDestinationIsCurrent && <p className="mt-1 text-xs font-semibold text-[#baff27]">Destino atual</p>}
-                      <p className="mt-1 text-[11px] text-[#baff27]">
-                        {userPosition && estimates
-                          ? <>Tempo restante: ~{formatDurationPt(estimates.totalDurationSec)}</>
-                          : 'Tempo restante: aguardando GPS'}
-                      </p>
                     </div>
                     <DirectMapsLink
                       href={finalDestinationMapsUrl}

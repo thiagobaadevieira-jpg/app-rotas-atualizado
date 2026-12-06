@@ -52,9 +52,6 @@ export function LeafletMap({
   const routeStopsKey = stops.map((stop) =>
     [stop.stopId, stop.lat, stop.lng, stop.status, stop.nome, stop.cidade].join(':')
   ).join('|');
-  const routeGeometryKey = stops.map((stop) =>
-    [stop.stopId, stop.lat, stop.lng].join(':')
-  ).join('|');
   const manualOrderKey = manualOrderIds.join('|');
   const pickUserPositionKey = pickUserPosition
     ? `${pickUserPosition.lat}:${pickUserPosition.lng}`
@@ -80,6 +77,8 @@ export function LeafletMap({
       fadeAnimation: false,
       zoomAnimation: false,
       markerZoomAnimation: false,
+      zoomSnap: 0.5,
+      zoomDelta: 0.5,
     });
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -237,29 +236,12 @@ export function LeafletMap({
     const map = mapRef.current;
     if (!map) return;
 
-    const fitRouteInCurrentSize = () => {
-      if (mode !== 'route') return;
-      const points = stops.map((stop): [number, number] => [stop.lat, stop.lng]);
-      if (points.length === 1) {
-        map.setView(points[0], 14, {animate: false});
-      } else if (points.length > 1) {
-        map.fitBounds(L.latLngBounds(points), {
-          paddingTopLeft: [64, 72],
-          paddingBottomRight: [64, 72],
-          maxZoom: 15,
-          animate: false,
-        });
-      }
-    };
     const refreshSize = () => {
       map.invalidateSize({animate: false, pan: false});
     };
 
     const firstFrame = requestAnimationFrame(refreshSize);
-    const delayedRefresh = window.setTimeout(() => {
-      refreshSize();
-      fitRouteInCurrentSize();
-    }, 160);
+    const delayedRefresh = window.setTimeout(refreshSize, 160);
     let resizeFrame = 0;
     const handleResize = () => {
       cancelAnimationFrame(resizeFrame);
@@ -276,7 +258,7 @@ export function LeafletMap({
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('orientationchange', handleResize);
     };
-  }, [className, mode, routeGeometryKey]);
+  }, [className, mode]);
 
   return (
     <div
