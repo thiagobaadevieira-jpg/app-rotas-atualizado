@@ -1,4 +1,4 @@
-import {CalendarDays, Check, MapPin, MessageCircle, Navigation, Plus, Route as RouteIcon} from 'lucide-react';
+import {CalendarDays, Check, MapPin, MessageCircle, Navigation, Plus} from 'lucide-react';
 import {useMemo} from 'react';
 import type {CompanyLocation, Coordinates, RoutePlan, RouteStop} from '../types.ts';
 import {COMPANY_DESTINATION_ID, HOME_DESTINATION_ID} from '../types.ts';
@@ -9,7 +9,6 @@ interface TodayRouteViewProps {
   company: CompanyLocation | null;
   home: CompanyLocation | null;
   userPosition: Coordinates | null;
-  onOpenRoute: (routeId: string) => void;
   onCreateRoute: () => void;
   onUpdateStopStatus: (routeId: string, stopId: string, status: 'pendente' | 'concluida' | 'nao_entregue', returnDurationSec?: number) => void;
   onOpenWhatsApp: (stop: RouteStop) => void;
@@ -22,7 +21,7 @@ function localDay(iso: string): string {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
 }
 
-export function TodayRouteView({routes, company, home, userPosition, onOpenRoute, onCreateRoute, onUpdateStopStatus, onOpenWhatsApp, onSelectDestination}: TodayRouteViewProps) {
+export function TodayRouteView({routes, company, home, userPosition, onCreateRoute, onUpdateStopStatus, onOpenWhatsApp, onSelectDestination}: TodayRouteViewProps) {
   const route = useMemo(() => {
     const today = localDay(new Date().toISOString());
     return routes.filter((item) => {
@@ -42,15 +41,12 @@ export function TodayRouteView({routes, company, home, userPosition, onOpenRoute
   }, [routes]);
 
   const pendingStops = route?.stops.filter((stop) => stop.status === 'pendente') || [];
-  const completedStops = route?.stops.filter((stop) => stop.status === 'concluida').length || 0;
   const finalDestination = route?.currentDestinationStopId === HOME_DESTINATION_ID ? home : route?.currentDestinationStopId === COMPANY_DESTINATION_ID ? company : null;
   const finalMapsUrl = finalDestination ? buildSingleStopGoogleMapsUrl(finalDestination, userPosition) : null;
-  const todayLabel = new Intl.DateTimeFormat('pt-BR', {weekday: 'long', day: '2-digit', month: 'long'}).format(new Date());
 
   if (!route) {
     return (
-      <section className="mx-auto max-w-2xl space-y-4 pb-24">
-        <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8f9a91]">Rota de hoje</p><h1 className="mt-1 text-xl font-bold capitalize text-[#f3f5f2]">{todayLabel}</h1></div>
+      <section className="mx-auto max-w-2xl pb-24">
         <div className="rounded-2xl border border-[#263128] bg-[#141a15] p-6 text-center">
           <CalendarDays className="mx-auto h-9 w-9 text-[#baff27]" />
           <h2 className="mt-3 text-base font-bold text-[#f3f5f2]">Nenhuma rota ativa</h2>
@@ -63,18 +59,6 @@ export function TodayRouteView({routes, company, home, userPosition, onOpenRoute
 
   return (
     <section className="mx-auto max-w-2xl space-y-4 pb-24">
-      <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8f9a91]">Rota de hoje</p><h1 className="mt-1 text-xl font-bold capitalize text-[#f3f5f2]">{todayLabel}</h1></div>
-
-      <div className="rounded-2xl border border-[#2c4231] bg-[#141a15] p-4 shadow-[0_12px_30px_rgba(0,0,0,0.16)]">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#baff27]"><RouteIcon className="h-4 w-4" /> Em andamento</p>
-            <h2 className="mt-1 truncate text-lg font-bold text-[#f3f5f2]">{route.nome}</h2>
-            <p className="mt-1 text-xs text-[#9aa59c]">{completedStops} concluída(s) · {pendingStops.length} pendente(s)</p>
-          </div>
-          <button type="button" onClick={() => onOpenRoute(route.id)} className="shrink-0 rounded-lg border border-[#3a473c] px-3 py-2 text-xs font-semibold text-[#d5dcd4]">Ver rota</button>
-        </div>
-      </div>
 
       {pendingStops.length > 0 && (
         <div className="space-y-2">
