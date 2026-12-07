@@ -43,10 +43,8 @@ export function TodayRouteView({routes, company, home, userPosition, onOpenRoute
 
   const pendingStops = route?.stops.filter((stop) => stop.status === 'pendente') || [];
   const completedStops = route?.stops.filter((stop) => stop.status === 'concluida').length || 0;
-  const currentStop = route ? route.stops.find((stop) => stop.stopId === route.currentDestinationStopId && stop.status === 'pendente') || pendingStops[0] || null : null;
   const finalDestination = route?.currentDestinationStopId === HOME_DESTINATION_ID ? home : route?.currentDestinationStopId === COMPANY_DESTINATION_ID ? company : null;
-  const destination = currentStop || finalDestination;
-  const mapsUrl = destination ? buildSingleStopGoogleMapsUrl(destination, userPosition) : null;
+  const finalMapsUrl = finalDestination ? buildSingleStopGoogleMapsUrl(finalDestination, userPosition) : null;
   const todayLabel = new Intl.DateTimeFormat('pt-BR', {weekday: 'long', day: '2-digit', month: 'long'}).format(new Date());
 
   if (!route) {
@@ -66,26 +64,58 @@ export function TodayRouteView({routes, company, home, userPosition, onOpenRoute
   return (
     <section className="mx-auto max-w-2xl space-y-4 pb-24">
       <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8f9a91]">Rota de hoje</p><h1 className="mt-1 text-xl font-bold capitalize text-[#f3f5f2]">{todayLabel}</h1></div>
+
       <div className="rounded-2xl border border-[#2c4231] bg-[#141a15] p-4 shadow-[0_12px_30px_rgba(0,0,0,0.16)]">
-        <div className="flex items-start justify-between gap-3 border-b border-[#263128] pb-3">
-          <div className="min-w-0"><p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#baff27]"><RouteIcon className="h-4 w-4" /> Em andamento</p><h2 className="mt-1 truncate text-lg font-bold text-[#f3f5f2]">{route.nome}</h2><p className="mt-1 text-xs text-[#9aa59c]">{completedStops} concluída(s) · {pendingStops.length} pendente(s)</p></div>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#baff27]"><RouteIcon className="h-4 w-4" /> Em andamento</p>
+            <h2 className="mt-1 truncate text-lg font-bold text-[#f3f5f2]">{route.nome}</h2>
+            <p className="mt-1 text-xs text-[#9aa59c]">{completedStops} concluída(s) · {pendingStops.length} pendente(s)</p>
+          </div>
           <button type="button" onClick={() => onOpenRoute(route.id)} className="shrink-0 rounded-lg border border-[#3a473c] px-3 py-2 text-xs font-semibold text-[#d5dcd4]">Ver rota</button>
         </div>
-        {destination ? (
-          <div className="pt-4">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8f9a91]">{currentStop ? 'Próxima parada' : 'Destino final'}</p>
-            <div className="mt-2 flex items-center gap-3">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#baff27] font-bold text-[#0d100e]">{currentStop ? route.stops.indexOf(currentStop) + 1 : <MapPin className="h-5 w-5" />}</span>
-              <div className="min-w-0"><h3 className="truncate text-base font-bold text-[#f3f5f2]">{currentStop?.nome || finalDestination?.name}</h3><p className="truncate text-xs text-[#9aa59c]">{currentStop?.cidade || finalDestination?.address || 'Destino cadastrado'}</p></div>
-            </div>
-            <div className="mt-4 grid grid-cols-3 gap-2">
-              <button type="button" disabled={!currentStop} onClick={() => currentStop && onOpenWhatsApp(currentStop)} aria-label="Abrir WhatsApp" title="WhatsApp" className={`flex min-h-[52px] items-center justify-center rounded-xl border transition-colors ${currentStop?.telefone.trim() ? 'border-[#36a853] bg-[#16321e] text-[#5ddd78]' : 'border-[#354039] bg-[#1b211c] text-[#657168]'}`}><MessageCircle className="h-5 w-5" /></button>
-              <button type="button" disabled={!currentStop} onClick={() => currentStop && onUpdateStopStatus(route.id, currentStop.stopId, 'concluida')} aria-label="Concluir parada" title="Concluir parada" className="flex min-h-[52px] items-center justify-center rounded-xl border border-[#587329] bg-[#25351b] text-[#baff27] disabled:border-[#354039] disabled:bg-[#1b211c] disabled:text-[#657168]"><Check className="h-5 w-5" /></button>
-              {mapsUrl ? <a href={mapsUrl} onClick={() => currentStop && onSelectDestination(route.id, currentStop.stopId, true)} aria-label="Navegar" title="Navegar" className="flex min-h-[52px] items-center justify-center rounded-xl border border-[#3d6f4b] bg-[#183020] text-[#76d890]"><Navigation className="h-5 w-5" /></a> : <span className="flex min-h-[52px] items-center justify-center rounded-xl border border-[#354039] bg-[#1b211c] text-[#657168]"><Navigation className="h-5 w-5" /></span>}
-            </div>
-          </div>
-        ) : <div className="py-5 text-center text-sm text-[#9aa59c]">Todas as paradas desta rota foram concluídas.</div>}
       </div>
+
+      {pendingStops.length > 0 && (
+        <div className="space-y-2">
+          <h2 className="px-1 text-sm font-semibold text-[#d5dcd4]">Paradas da rota</h2>
+          {pendingStops.map((stop) => {
+            const position = route.stops.indexOf(stop) + 1;
+            const isCurrent = route.currentDestinationStopId === stop.stopId;
+            const mapsUrl = buildSingleStopGoogleMapsUrl(stop, userPosition);
+            return (
+              <article key={stop.stopId} className={`rounded-2xl border bg-[#141a15] p-3 ${isCurrent ? 'border-[#75a837]' : 'border-[#263128]'}`}>
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold text-[#0d100e] ${isCurrent ? 'bg-[#baff27]' : 'bg-[#ff873f]'}`}>{position}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 items-baseline gap-1.5">
+                      <h3 className="truncate text-sm font-bold text-[#f3f5f2]">{stop.nome}</h3>
+                      <span className="truncate text-xs text-[#9aa59c]">· {stop.cidade}</span>
+                    </div>
+                    {isCurrent && <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#baff27]">Destino atual</p>}
+                  </div>
+                </div>
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  <button type="button" onClick={() => onOpenWhatsApp(stop)} aria-label={`Abrir WhatsApp de ${stop.nome}`} title="WhatsApp" className={`flex min-h-[48px] items-center justify-center rounded-xl border transition-colors ${stop.telefone.trim() ? 'border-[#36a853] bg-[#16321e] text-[#5ddd78]' : 'border-[#354039] bg-[#1b211c] text-[#657168]'}`}><MessageCircle className="h-5 w-5" /></button>
+                  <button type="button" onClick={() => onUpdateStopStatus(route.id, stop.stopId, 'concluida')} aria-label={`Concluir ${stop.nome}`} title="Concluir parada" className="flex min-h-[48px] items-center justify-center rounded-xl border border-[#587329] bg-[#25351b] text-[#baff27]"><Check className="h-5 w-5" /></button>
+                  <a href={mapsUrl} onClick={() => onSelectDestination(route.id, stop.stopId, true)} aria-label={`Navegar para ${stop.nome}`} title="Navegar" className="flex min-h-[48px] items-center justify-center rounded-xl border border-[#3d6f4b] bg-[#183020] text-[#76d890]"><Navigation className="h-5 w-5" /></a>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {pendingStops.length === 0 && finalDestination && (
+        <div className="rounded-2xl border border-[#75a837] bg-[#141a15] p-4">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8f9a91]">Destino final</p>
+          <div className="mt-2 flex items-center gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#baff27] text-[#0d100e]"><MapPin className="h-5 w-5" /></span>
+            <div className="min-w-0 flex-1"><h3 className="truncate text-base font-bold text-[#f3f5f2]">{finalDestination.name}</h3><p className="truncate text-xs text-[#9aa59c]">{finalDestination.address || 'Destino cadastrado'}</p></div>
+            {finalMapsUrl && <a href={finalMapsUrl} aria-label="Navegar para destino final" title="Navegar" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#3d6f4b] bg-[#183020] text-[#76d890]"><Navigation className="h-5 w-5" /></a>}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

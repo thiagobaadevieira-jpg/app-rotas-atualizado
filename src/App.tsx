@@ -32,7 +32,7 @@ const THIAGO_USER_ID = '1e5dc7d4-d1a1-47c4-b06b-21b2021b77ec';
 const GEO_POSITION_CACHE_KEY = 'rota-italik:last-position:v1';
 const GEO_POSITION_CACHE_MAX_AGE = 30 * 60 * 1000;
 const APP_THEME_KEY = 'rota-italik:theme:v1';
-const APP_MARK = 'Mark:113';
+const APP_MARK = 'Mark:114';
 
 type AppTheme = 'dark' | 'light';
 
@@ -1209,7 +1209,7 @@ export default function App() {
             )}
           </div>
 
-          <span className="absolute left-[108px] text-[8px] font-bold tracking-wide text-[#8f9a91] sm:left-[300px] sm:text-[9px]">{APP_MARK}</span>
+          <span className="absolute left-[108px] text-[9px] font-semibold text-[#ff873f] sm:left-[300px] sm:text-[10px]">{APP_MARK}</span>
 
           <div className="inline-flex items-center gap-2">
             <span className="text-base font-extrabold tracking-tight text-[#f3f5f2] whitespace-nowrap">
