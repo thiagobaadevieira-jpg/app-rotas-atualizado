@@ -1,9 +1,10 @@
-import {AlertCircle, BarChart3, Check, CheckCircle2, Loader2, LogOut, MapPin, Moon, Route as RouteIcon, Send, Settings, Sun, WifiOff, X} from 'lucide-react';
+import {AlertCircle, BarChart3, CalendarDays, Check, CheckCircle2, Loader2, LogOut, MapPin, Moon, Route as RouteIcon, Send, Settings, Sun, WifiOff, X} from 'lucide-react';
 import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AddressesView} from './components/AddressesView.tsx';
 import {LoginScreen} from './components/LoginScreen.tsx';
 import {PhoneModal} from './components/PhoneModal.tsx';
 import {RoutesListView} from './components/RoutesListView.tsx';
+import {TodayRouteView} from './components/TodayRouteView.tsx';
 import {DEFAULT_WHATSAPP_TEMPLATES} from './data/demoData.ts';
 import {useOnlineStatus} from './hooks/useOnlineStatus.ts';
 import {useRouteDistances} from './hooks/useRouteDistances.ts';
@@ -31,6 +32,7 @@ const THIAGO_USER_ID = '1e5dc7d4-d1a1-47c4-b06b-21b2021b77ec';
 const GEO_POSITION_CACHE_KEY = 'rota-italik:last-position:v1';
 const GEO_POSITION_CACHE_MAX_AGE = 30 * 60 * 1000;
 const APP_THEME_KEY = 'rota-italik:theme:v1';
+const APP_MARK = 'Mark:113';
 
 type AppTheme = 'dark' | 'light';
 
@@ -134,6 +136,8 @@ export default function App() {
   const finalDestinationEstimateRef = useRef(new Map<string, Promise<number | undefined>>());
   const syncingRef = useRef(false);
   const syncAgainRef = useRef(false);
+  const syncRetryTimerRef = useRef<number | null>(null);
+  const syncRetryDelayRef = useRef(3000);
 
   useEffect(() => {
     const light = theme === 'light';
@@ -144,7 +148,11 @@ export default function App() {
   }, [theme]);
 
   const syncOfflineData = useCallback(async (id: string) => {
-    if (!navigator.onLine || syncingRef.current) return;
+    if (!navigator.onLine) return;
+    if (syncingRef.current) {
+      syncAgainRef.current = true;
+      return;
+    }
     syncingRef.current = true;
     setSyncing(true);
     try {
@@ -158,11 +166,24 @@ export default function App() {
         setPendingCount(readOffline(id)?.pending.length || 0);
       }
       setDataError(null);
+      syncRetryDelayRef.current = 3000;
+      if (syncRetryTimerRef.current !== null) {
+        window.clearTimeout(syncRetryTimerRef.current);
+        syncRetryTimerRef.current = null;
+      }
     } catch (error) {
       setWebhookStatus(readWebhookStatus(id));
       setPendingCount(readOffline(id)?.pending.length || 0);
       if (navigator.onLine) {
         setDataError(error instanceof Error ? `Sincronização pendente: ${error.message}` : 'Sincronização pendente.');
+        if (syncRetryTimerRef.current === null) {
+          const delay = syncRetryDelayRef.current;
+          syncRetryDelayRef.current = Math.min(delay * 2, 60000);
+          syncRetryTimerRef.current = window.setTimeout(() => {
+            syncRetryTimerRef.current = null;
+            void syncOfflineData(id);
+          }, delay);
+        }
       }
     } finally {
       syncingRef.current = false;
@@ -243,8 +264,37 @@ export default function App() {
   }, [userId]);
 
   useEffect(() => {
-    if (isOnline && userId && authReady) void syncOfflineData(userId);
+    if (!isOnline || !userId || !authReady) return;
+    if (syncRetryTimerRef.current !== null) {
+      window.clearTimeout(syncRetryTimerRef.current);
+      syncRetryTimerRef.current = null;
+    }
+    syncRetryDelayRef.current = 3000;
+    void syncOfflineData(userId);
   }, [isOnline, userId, authReady, syncOfflineData]);
+
+  useEffect(() => {
+    if (!userId || !authReady) return;
+    const refreshAfterResume = () => {
+      if (!navigator.onLine) return;
+      if (syncRetryTimerRef.current !== null) {
+        window.clearTimeout(syncRetryTimerRef.current);
+        syncRetryTimerRef.current = null;
+      }
+      syncRetryDelayRef.current = 3000;
+      void syncOfflineData(userId);
+    };
+    window.addEventListener('focus', refreshAfterResume);
+    window.addEventListener('pageshow', refreshAfterResume);
+    return () => {
+      window.removeEventListener('focus', refreshAfterResume);
+      window.removeEventListener('pageshow', refreshAfterResume);
+      if (syncRetryTimerRef.current !== null) {
+        window.clearTimeout(syncRetryTimerRef.current);
+        syncRetryTimerRef.current = null;
+      }
+    };
+  }, [userId, authReady, syncOfflineData]);
 
   useEffect(() => {
     if (!supabase || !userId) return;
@@ -311,7 +361,7 @@ export default function App() {
   }, [collections]);
 
   // Navigation & UI state
-  const [activeTab, setActiveTab] = useState<TabId>('rotas');
+  const [activeTab, setActiveTab] = useState<TabId>('hoje');
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [createRouteOpen, setCreateRouteOpen] = useState(false);
   const [addStopsOpen, setAddStopsOpen] = useState(false);
@@ -1132,7 +1182,7 @@ export default function App() {
       {/* Compact Sticky Top Bar */}
       <header className="app-header sticky top-0 z-30 border-b border-[#1f2620] bg-[#0d100e]/90 backdrop-blur-md">
         <div className="app-header-row relative mx-auto flex max-w-6xl items-center justify-center px-4 sm:px-6">
-          <div className="absolute left-4 flex max-w-[120px] items-center gap-1.5 sm:left-6 sm:max-w-[260px]">
+          <div className="absolute left-4 flex max-w-[88px] items-center gap-1.5 sm:left-6 sm:max-w-[260px]">
             <button
               type="button"
               onClick={() => setWebhookPanelOpen(true)}
@@ -1158,6 +1208,8 @@ export default function App() {
               </button>
             )}
           </div>
+
+          <span className="absolute left-[108px] text-[8px] font-bold tracking-wide text-[#8f9a91] sm:left-[300px] sm:text-[9px]">{APP_MARK}</span>
 
           <div className="inline-flex items-center gap-2">
             <span className="text-base font-extrabold tracking-tight text-[#f3f5f2] whitespace-nowrap">
@@ -1285,6 +1337,23 @@ export default function App() {
 
           return (
             <>
+              {activeTab === 'hoje' && (
+                <TodayRouteView
+                  routes={routes}
+                  company={company}
+                  home={home}
+                  userPosition={userPosition}
+                  onOpenRoute={handleOpenRoute}
+                  onCreateRoute={() => {
+                    setActiveTab('rotas');
+                    setCreateRouteOpen(true);
+                  }}
+                  onUpdateStopStatus={requestStopStatusUpdate}
+                  onOpenWhatsApp={openWhatsAppFor}
+                  onSelectDestination={handleSelectDestination}
+                />
+              )}
+
               {activeTab === 'rotas' && !activeRoute && (
                 <RoutesListView
                   routes={routes}
@@ -1364,9 +1433,10 @@ export default function App() {
         aria-label="Navegação principal"
         className="app-bottom-nav fixed right-0 bottom-0 left-0 z-40 border-t border-[#1f2620] bg-[#0d100e]"
       >
-        <div className="app-bottom-nav-row mx-auto grid max-w-6xl grid-cols-3 items-center">
+        <div className="app-bottom-nav-row mx-auto grid max-w-6xl grid-cols-4 items-center">
           {(
             [
+              {id: 'hoje', label: 'Hoje', Icon: CalendarDays},
               {id: 'rotas', label: 'Rotas', Icon: RouteIcon},
               {id: 'enderecos', label: 'Endereços', Icon: MapPin},
               {id: 'relatorios', label: 'Relatórios', Icon: BarChart3},
