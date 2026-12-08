@@ -74,17 +74,20 @@ export function LeafletMap({
       zoom: DEFAULT_ZOOM,
       zoomControl: false,
       attributionControl: false,
-      fadeAnimation: false,
-      zoomAnimation: false,
-      markerZoomAnimation: false,
+      fadeAnimation: true,
+      zoomAnimation: true,
+      markerZoomAnimation: true,
+      zoomAnimationThreshold: 4,
       zoomSnap: 0.5,
       zoomDelta: 0.5,
     });
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
-      updateWhenIdle: true,
-      keepBuffer: 4,
+      updateWhenIdle: false,
+      updateWhenZooming: true,
+      updateInterval: 160,
+      keepBuffer: 8,
     }).addTo(map);
 
     const group = L.layerGroup().addTo(map);
@@ -103,19 +106,29 @@ export function LeafletMap({
     map.on('click', handleClick);
 
     let resizeFrame = 0;
+    let lastWidth = el.clientWidth;
+    let lastHeight = el.clientHeight;
     const resizeObserver = new ResizeObserver(() => {
+      const nextWidth = el.clientWidth;
+      const nextHeight = el.clientHeight;
+      if (nextWidth === lastWidth && nextHeight === lastHeight) return;
+      lastWidth = nextWidth;
+      lastHeight = nextHeight;
       cancelAnimationFrame(resizeFrame);
       resizeFrame = requestAnimationFrame(() => {
-        map.invalidateSize({animate: false, pan: false});
+        map.invalidateSize({animate: false, pan: false, debounceMoveend: true});
       });
     });
     resizeObserver.observe(el);
 
-    setTimeout(() => map.invalidateSize(), 120);
+    const initialResizeTimer = window.setTimeout(() => {
+      map.invalidateSize({animate: false, pan: false, debounceMoveend: true});
+    }, 120);
 
     return () => {
       resizeObserver.disconnect();
       cancelAnimationFrame(resizeFrame);
+      window.clearTimeout(initialResizeTimer);
       map.off('click', handleClick);
       map.remove();
       mapRef.current = null;
@@ -237,7 +250,7 @@ export function LeafletMap({
     if (!map) return;
 
     const refreshSize = () => {
-      map.invalidateSize({animate: false, pan: false});
+      map.invalidateSize({animate: false, pan: false, debounceMoveend: true});
     };
 
     const firstFrame = requestAnimationFrame(refreshSize);

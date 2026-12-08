@@ -158,6 +158,13 @@ body,
 .rota-leaflet-container img.leaflet-tile {
   max-width: none !important;
   max-height: none !important;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+.rota-leaflet-container .leaflet-map-pane,
+.rota-leaflet-container .leaflet-tile-pane {
+  backface-visibility: hidden;
 }
 
 .rota-leaflet-container .leaflet-control-attribution {
