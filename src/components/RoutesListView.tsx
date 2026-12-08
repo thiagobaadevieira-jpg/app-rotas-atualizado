@@ -55,7 +55,6 @@ export function RoutesListView({
             const arrivedStop = route.stops.find(
               (s) => s.stopId === getArrivedStopId(route.currentDestinationStopId) && s.status === 'pendente'
             );
-            const completed = route.stops.length > 0 && route.stops.every((s) => s.status === 'concluida');
 
             return (
               <li key={route.id} style={{contentVisibility: 'auto', containIntrinsicSize: '76px'}} className="overflow-hidden rounded-2xl border border-[#242c25] bg-[#151a16]">
@@ -74,15 +73,11 @@ export function RoutesListView({
                     <p className="mt-1 text-[11px] text-[#9aa59c] tabular-nums">
                       {!company ? 'Cadastre a empresa para calcular os km' : metrics ? `${formatDistancePt(metrics.meters)} no percurso completo` : 'Calculando km...'}
                     </p>
-                    {route.status === 'finalizada' ? (
-                      <p className="mt-1.5 text-xs font-semibold text-[#baff27]">
-                        {completed ? 'Rota concluída' : 'Rota encerrada'}
-                      </p>
-                    ) : arrivedStop && route.activeDriverName ? (
+                    {route.status !== 'finalizada' && arrivedStop && route.activeDriverName ? (
                       <p className="mt-1.5 text-xs font-semibold text-[#baff27]">
                         {route.activeDriverName} chegou em {arrivedStop.nome}
                       </p>
-) : null}
+                    ) : null}
                   </div>
                 </button>
               </li>

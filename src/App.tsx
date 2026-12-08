@@ -32,7 +32,7 @@ const THIAGO_USER_ID = '1e5dc7d4-d1a1-47c4-b06b-21b2021b77ec';
 const GEO_POSITION_CACHE_KEY = 'rota-italik:last-position:v1';
 const GEO_POSITION_CACHE_MAX_AGE = 30 * 60 * 1000;
 const APP_THEME_KEY = 'rota-italik:theme:v1';
-const APP_MARK = 'Mark:118';
+const APP_MARK = 'Mark:119';
 
 type AppTheme = 'dark' | 'light';
 
