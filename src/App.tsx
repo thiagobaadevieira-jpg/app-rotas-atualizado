@@ -1,4 +1,4 @@
-import {AlertCircle, BarChart3, CalendarDays, Check, CheckCircle2, Loader2, LogOut, MapPin, Moon, Route as RouteIcon, Send, Settings, Sun, WifiOff, X} from 'lucide-react';
+import {AlertCircle, BarChart3, CalendarDays, Check, CheckCircle2, Loader2, LogOut, Map as MapIcon, MapPin, Moon, Route as RouteIcon, Send, Settings, Sun, WifiOff, X} from 'lucide-react';
 import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AddressesView} from './components/AddressesView.tsx';
 import {LoginScreen} from './components/LoginScreen.tsx';
@@ -32,7 +32,7 @@ const THIAGO_USER_ID = '1e5dc7d4-d1a1-47c4-b06b-21b2021b77ec';
 const GEO_POSITION_CACHE_KEY = 'rota-italik:last-position:v1';
 const GEO_POSITION_CACHE_MAX_AGE = 30 * 60 * 1000;
 const APP_THEME_KEY = 'rota-italik:theme:v1';
-const APP_MARK = 'Mark:115';
+const APP_MARK = 'Mark:116';
 
 type AppTheme = 'dark' | 'light';
 
@@ -49,6 +49,8 @@ const RouteDetailView = lazy(() => loadRouteDetailView()
   .then((module) => ({default: module.RouteDetailView})));
 const ReportsView = lazy(() => import('./components/ReportsView.tsx')
   .then((module) => ({default: module.ReportsView})));
+const TodayMapView = lazy(() => import('./components/TodayMapView.tsx')
+  .then((module) => ({default: module.TodayMapView})));
 const SettingsModal = lazy(() => import('./components/SettingsModal.tsx')
   .then((module) => ({default: module.SettingsModal})));
 const MarmorariaModal = lazy(() => import('./components/MarmorariaModal.tsx')
@@ -520,7 +522,7 @@ export default function App() {
   );
 
   // Current position is only used on the open route for navigation and estimates.
-  const shouldWatchGeo = Boolean(userId && activeTab === 'rotas' && activeRoute);
+  const shouldWatchGeo = Boolean(userId && ((activeTab === 'rotas' && activeRoute) || activeTab === 'mapa'));
   const geoConnected = geoTrackingEnabled && !geoDisconnected;
 
   const requestGeolocation = useCallback(() => {
@@ -1337,6 +1339,16 @@ export default function App() {
 
           return (
             <>
+              {activeTab === 'mapa' && (
+                <Suspense fallback={<ViewLoading />}>
+                  <TodayMapView
+                    routes={routes}
+                    company={company}
+                    userPosition={userPosition}
+                  />
+                </Suspense>
+              )}
+
               {activeTab === 'hoje' && (
                 <TodayRouteView
                   routes={routes}
@@ -1350,6 +1362,7 @@ export default function App() {
                   onUpdateStopStatus={requestStopStatusUpdate}
                   onOpenWhatsApp={openWhatsAppFor}
                   onSelectDestination={handleSelectDestination}
+                  onReorderPendingStops={handleReorderPendingStops}
                 />
               )}
 
@@ -1432,10 +1445,11 @@ export default function App() {
         aria-label="Navegação principal"
         className="app-bottom-nav fixed right-0 bottom-0 left-0 z-40 border-t border-[#1f2620] bg-[#0d100e]"
       >
-        <div className="app-bottom-nav-row mx-auto grid max-w-6xl grid-cols-4 items-center">
+        <div className="app-bottom-nav-row mx-auto grid max-w-6xl grid-cols-5 items-center">
           {(
             [
               {id: 'hoje', label: 'Hoje', Icon: CalendarDays},
+              {id: 'mapa', label: 'Mapa', Icon: MapIcon},
               {id: 'rotas', label: 'Rotas', Icon: RouteIcon},
               {id: 'enderecos', label: 'Endereços', Icon: MapPin},
               {id: 'relatorios', label: 'Relatórios', Icon: BarChart3},

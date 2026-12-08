@@ -1,4 +1,4 @@
-export type TabId = 'hoje' | 'rotas' | 'enderecos' | 'relatorios';
+export type TabId = 'hoje' | 'mapa' | 'rotas' | 'enderecos' | 'relatorios';
 
 export type StopStatus = 'pendente' | 'concluida' | 'nao_entregue';
 

@@ -1,4 +1,4 @@
-import {CalendarDays, Check, MapPin, MessageCircle, Navigation, Plus} from 'lucide-react';
+import {CalendarDays, Check, ChevronDown, ChevronUp, MapPin, MessageCircle, Navigation, Plus} from 'lucide-react';
 import {useMemo} from 'react';
 import type {CompanyLocation, Coordinates, RoutePlan, RouteStop} from '../types.ts';
 import {COMPANY_DESTINATION_ID, HOME_DESTINATION_ID} from '../types.ts';
@@ -13,6 +13,7 @@ interface TodayRouteViewProps {
   onUpdateStopStatus: (routeId: string, stopId: string, status: 'pendente' | 'concluida' | 'nao_entregue', returnDurationSec?: number) => void;
   onOpenWhatsApp: (stop: RouteStop) => void;
   onSelectDestination: (routeId: string, stopId: string, forceSelect?: boolean) => void;
+  onReorderPendingStops: (routeId: string, orderedStopIds: string[]) => void;
 }
 
 function localDay(iso: string): string {
@@ -21,7 +22,7 @@ function localDay(iso: string): string {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
 }
 
-export function TodayRouteView({routes, company, home, userPosition, onCreateRoute, onUpdateStopStatus, onOpenWhatsApp, onSelectDestination}: TodayRouteViewProps) {
+export function TodayRouteView({routes, company, home, userPosition, onCreateRoute, onUpdateStopStatus, onOpenWhatsApp, onSelectDestination, onReorderPendingStops}: TodayRouteViewProps) {
   const route = useMemo(() => {
     const today = localDay(new Date().toISOString());
     return routes.filter((item) => {
@@ -44,6 +45,15 @@ export function TodayRouteView({routes, company, home, userPosition, onCreateRou
   const finalDestination = route?.currentDestinationStopId === HOME_DESTINATION_ID ? home : route?.currentDestinationStopId === COMPANY_DESTINATION_ID ? company : null;
   const finalMapsUrl = finalDestination ? buildSingleStopGoogleMapsUrl(finalDestination, userPosition) : null;
 
+  const movePendingStop = (fromIndex: number, direction: -1 | 1) => {
+    if (!route) return;
+    const toIndex = fromIndex + direction;
+    if (toIndex < 0 || toIndex >= pendingStops.length) return;
+    const orderedStopIds = pendingStops.map((stop) => stop.stopId);
+    [orderedStopIds[fromIndex], orderedStopIds[toIndex]] = [orderedStopIds[toIndex], orderedStopIds[fromIndex]];
+    onReorderPendingStops(route.id, orderedStopIds);
+  };
+
   if (!route) {
     return (
       <section className="mx-auto max-w-2xl pb-24">
@@ -63,7 +73,7 @@ export function TodayRouteView({routes, company, home, userPosition, onCreateRou
       {pendingStops.length > 0 && (
         <div className="space-y-2">
           <h2 className="px-1 text-sm font-semibold text-[#d5dcd4]">Paradas da rota</h2>
-          {pendingStops.map((stop) => {
+          {pendingStops.map((stop, stopIndex) => {
             const position = route.stops.indexOf(stop) + 1;
             const isCurrent = route.currentDestinationStopId === stop.stopId;
             const mapsUrl = buildSingleStopGoogleMapsUrl(stop, userPosition);
@@ -77,6 +87,18 @@ export function TodayRouteView({routes, company, home, userPosition, onCreateRou
                       <span className="truncate text-xs text-[#9aa59c]">· {stop.cidade}</span>
                     </div>
                     {isCurrent && <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#baff27]">Destino atual</p>}
+                  </div>
+                  <div className="flex shrink-0 gap-1">
+                    <button type="button" disabled={stopIndex === 0} onClick={() => movePendingStop(stopIndex, -1)}
+                      aria-label={`Mover ${stop.nome} para cima`} title="Mover para cima"
+                      className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#39453b] text-[#baff27] disabled:cursor-not-allowed disabled:text-[#536057] disabled:opacity-40">
+                      <ChevronUp className="h-5 w-5" />
+                    </button>
+                    <button type="button" disabled={stopIndex === pendingStops.length - 1} onClick={() => movePendingStop(stopIndex, 1)}
+                      aria-label={`Mover ${stop.nome} para baixo`} title="Mover para baixo"
+                      className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#39453b] text-[#baff27] disabled:cursor-not-allowed disabled:text-[#536057] disabled:opacity-40">
+                      <ChevronDown className="h-5 w-5" />
+                    </button>
                   </div>
                 </div>
                 <div className="mt-3 grid grid-cols-3 gap-2">
