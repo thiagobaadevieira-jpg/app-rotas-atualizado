@@ -216,7 +216,7 @@ export function SettingsModal({isOpen, company, home, canManageWebhook, onClose,
             <label htmlFor="delivery-webhook-key" className="mb-1.5 block text-xs font-semibold">Chave</label>
             <input id="delivery-webhook-key" type="password" autoComplete="new-password" spellCheck={false}
               value={webhookKey} onChange={(e) => {setWebhookKey(e.target.value); setWebhookSaved(false);}}
-              placeholder={hasWebhookKey ? 'Chave salva — deixe vazio para manter' : 'crsr_...'}
+              placeholder={hasWebhookKey ? 'Chave salva — deixe vazio para manter' : 'Cole a chave da rotina'}
               disabled={webhookLoading || webhookSaving}
               className="min-h-[46px] w-full rounded-xl border border-[#29332a] bg-[#0d100e] px-3.5 text-sm focus:border-[#baff27] focus:outline-none disabled:opacity-50" />
             {hasWebhookKey && <p className="mt-1.5 text-xs text-[#9aa59c]">Chave cadastrada. Digite outra apenas para substituir.</p>}
