@@ -374,8 +374,9 @@ Deno.serve(async (request) => {
         !target.pathname.startsWith('/automations/webhook/')) {
         return reply({error: 'Use a URL HTTPS do webhook do Cursor.'}, 400);
       }
-      if (input.key && !/^crsr_[A-Za-z0-9_-]{20,}$/.test(input.key.trim())) {
-        return reply({error: 'A chave deve começar com crsr_.'}, 400);
+      const webhookKey = input.key.trim();
+      if (webhookKey && (webhookKey.length > 4096 || /[\u0000-\u001F\u007F]/.test(webhookKey))) {
+        return reply({error: 'A chave contém caracteres inválidos.'}, 400);
       }
       const {error} = await admin.rpc('webhook_config_save', {
         p_url: target.toString(), p_key: input.key.trim(),
