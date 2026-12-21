@@ -22,8 +22,20 @@ export interface Timing {
   actual: string | null;
 }
 
+export interface RouteExecutionTiming {
+  departedCompanyAt: string | null;
+  arrivedCompanyAt: string | null;
+  finishedAt: string | null;
+}
+
+export interface StopExecutionTiming {
+  arrivedAt: string | null;
+  departedAt: string | null;
+}
+
 export interface RouteStop {
   timing?: Timing;
+  executionTiming?: StopExecutionTiming;
   stopId: string;
   marmorariaId: string;
   nome: string;
@@ -37,6 +49,7 @@ export interface RouteStop {
 
 export interface RoutePlan {
   returnTiming?: Timing;
+  executionTiming?: RouteExecutionTiming;
   id: string;
   nome: string;
   stops: RouteStop[];
