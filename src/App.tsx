@@ -319,6 +319,8 @@ export default function App() {
       .on('postgres_changes', {event: '*', schema: 'public', table: 'route_stops'}, requestRefresh)
       .on('postgres_changes', {event: '*', schema: 'public', table: 'route_timing'}, requestRefresh)
       .on('postgres_changes', {event: '*', schema: 'public', table: 'route_stop_timing'}, requestRefresh)
+      .on('postgres_changes', {event: '*', schema: 'public', table: 'route_execution_timing'}, requestRefresh)
+      .on('postgres_changes', {event: '*', schema: 'public', table: 'route_stop_execution_timing'}, requestRefresh)
       .on('postgres_changes', {event: '*', schema: 'public', table: 'whatsapp_templates'}, requestRefresh)
       .on('postgres_changes', {event: '*', schema: 'public', table: 'app_settings'}, requestRefresh)
       .subscribe();
