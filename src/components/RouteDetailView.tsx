@@ -99,6 +99,17 @@ function DirectMapsLink({
   );
 }
 
+function displayOperationTime(value?: string | null) {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleTimeString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 interface DraggableStopItemProps {
   key?: string;
   stop: RouteStop;
@@ -149,6 +160,8 @@ function DraggableStopItem({
   const dragControls = useDragControls();
   const mapsHref = buildSingleStopGoogleMapsUrl(stop, userPosition);
   const mapsFallbackHref = buildSingleStopGoogleMapsWebUrl(stop, userPosition);
+  const arrivedAt = displayOperationTime(stop.executionTiming?.arrivedAt);
+  const departedAt = displayOperationTime(stop.executionTiming?.departedAt);
 
   return (
     <Reorder.Item
@@ -181,6 +194,13 @@ function DraggableStopItem({
               {stop.nome}
               <span className="ml-1 font-normal text-[#9aa59c]">· {stop.cidade}</span>
             </p>
+            {(arrivedAt || departedAt) && (
+              <p className="mt-0.5 text-[10px] font-semibold tabular-nums text-[#baff27]">
+                {arrivedAt && <>Chegada {arrivedAt}</>}
+                {arrivedAt && departedAt && <span className="text-[#69756d]"> · </span>}
+                {departedAt && <>Saída {departedAt}</>}
+              </p>
+            )}
           </div>
         </div>
 
@@ -417,6 +437,8 @@ export function RouteDetailView({
   const finalDestination = homeIsCurrent && home ? home : company || home;
   const finalDestinationType: FinalDestinationType = homeIsCurrent && home ? 'home' : 'factory';
   const finalDestinationIsCurrent = companyIsCurrent || homeIsCurrent;
+  const departedCompanyAt = displayOperationTime(route.executionTiming?.departedCompanyAt);
+  const arrivedCompanyAt = displayOperationTime(route.executionTiming?.arrivedCompanyAt);
 
   const openStopInMaps = (stop: RouteStop) => {
     onSelectDestination(route.id, stop.stopId, true);
@@ -681,6 +703,13 @@ export function RouteDetailView({
                 )}
               </div>
             </div>
+
+            {departedCompanyAt && (
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-[#baff27]/35 bg-[#101b10] px-2.5 py-2">
+                <span className="text-[11px] font-semibold text-[#baff27]">Saída da empresa</span>
+                <time className="text-sm font-extrabold tabular-nums text-[#f3f5f2]">{departedCompanyAt}</time>
+              </div>
+            )}
 
             {confirmDelete && (
               <div className="flex items-center justify-between gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-2">
@@ -1015,6 +1044,12 @@ export function RouteDetailView({
             </>
           )}
         </div>
+      {arrivedCompanyAt && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[#baff27]/45 bg-[#182118] px-3.5 py-3">
+          <span className="text-sm font-bold text-[#f3f5f2]">Chegada na empresa</span>
+          <time className="text-base font-extrabold tabular-nums text-[#baff27]">{arrivedCompanyAt}</time>
+        </div>
+      )}
       {cancelPrompt === 'route' && (
         <div className="app-modal-backdrop app-modal-centered fixed inset-0 z-[1000] flex items-center justify-center bg-black/75 px-4" role="presentation" onMouseDown={(event) => {if (event.target === event.currentTarget) setCancelPrompt(null);}}>
           <div role="dialog" aria-modal="true" aria-labelledby="confirm-cancel-route-title" className="w-full max-w-sm rounded-2xl border border-[#394539] bg-[#151a16] p-5 shadow-2xl">
