@@ -1,5 +1,4 @@
 import {TimingBadge} from './TimingBadge.tsx';
-import {TimingImport} from './TimingImport.tsx';
 import {
   Check,
   Edit3,
@@ -51,7 +50,6 @@ interface RouteDetailViewProps {
   onCancelStop: (routeId: string, stopId: string, sendNotice: boolean) => void;
   onRemoveStop: (routeId: string, stopId: string) => Promise<void>;
   canDelete?: boolean;
-  onTimingImported?: () => Promise<void>;
   onOpenAddStops: () => void;
   onSelectDestination: (routeId: string, stopId: string, forceSelect?: boolean) => void;
   onSelectFinalDestination: (routeId: string, type: FinalDestinationType, sendNotice?: boolean, remainingDurationSec?: number) => void;
@@ -289,7 +287,6 @@ export function RouteDetailView({
   onCancelRoute,
   onCancelStop,
   onRemoveStop,
-  onTimingImported,
   canDelete = true,
   onOpenAddStops,
   onSelectDestination,
@@ -607,7 +604,6 @@ export function RouteDetailView({
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <h1 className="truncate text-sm font-medium leading-tight text-[#f3f5f2] sm:text-base">{route.nome}</h1>
-                {onTimingImported && <TimingImport key={route.id} route={route} onSaved={onTimingImported} />}
                 {route.status === 'finalizada' && (
                   <p className="mt-0.5 text-[11px] font-semibold text-[#baff27]">
                     {route.stops.length > 0 && route.stops.every((stop) => stop.status === 'concluida')

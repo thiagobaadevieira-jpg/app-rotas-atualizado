@@ -1,3 +1,4 @@
+import {RouteTimingSetup} from './RouteTimingSetup.tsx';
 import {Check, MapPin, X} from 'lucide-react';
 import {useEffect, useState} from 'react';
 import type {FormEvent} from 'react';
@@ -11,12 +12,13 @@ interface SettingsModalProps {
   company: CompanyLocation | null;
   home: CompanyLocation | null;
   canManageWebhook: boolean;
+  canManageTimingWebhook: boolean;
   onClose: () => void;
   onSaveCompany: (company: CompanyLocation | null) => void;
   onSaveHome: (home: CompanyLocation | null) => void;
 }
 
-export function SettingsModal({isOpen, company, home, canManageWebhook, onClose, onSaveCompany, onSaveHome}: SettingsModalProps) {
+export function SettingsModal({isOpen, company, home, canManageWebhook, canManageTimingWebhook, onClose, onSaveCompany, onSaveHome}: SettingsModalProps) {
   const [name, setName] = useState('Empresa');
   const [coordinates, setCoordinates] = useState('');
   const [showMap, setShowMap] = useState(false);
@@ -198,6 +200,7 @@ export function SettingsModal({isOpen, company, home, canManageWebhook, onClose,
             <button type="submit" disabled={homeResolving} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#baff27]/60 px-4 text-xs font-bold text-[#baff27] disabled:opacity-50"><Check className="h-4 w-4" />Salvar Casa</button>
           </div>
         </form>
+        {canManageTimingWebhook && <RouteTimingSetup />}
         {canManageWebhook && <form onSubmit={(event) => void saveWebhook(event)} className="mt-6 space-y-4 border-t border-[#283129] pt-5">
           <div>
             <h3 className="text-sm font-bold">Avisos de entrega</h3>

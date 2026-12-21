@@ -1354,7 +1354,6 @@ export default function App() {
 
               {activeTab === 'hoje' && (
                 <TodayRouteView
-                  onTimingImported={profile.role === 'admin' && isOnline && userId ? async () => {if (syncingRef.current) syncAgainRef.current = true; else await syncOfflineData(userId);} : undefined}
                   routes={routes}
                   marmorarias={marmorarias}
                   company={company}
@@ -1388,7 +1387,6 @@ export default function App() {
               {activeTab === 'rotas' && activeRoute && (
                 <Suspense fallback={<ViewLoading />}>
                   <RouteDetailView
-                    onTimingImported={profile.role === 'admin' && isOnline && userId ? async () => {if (syncingRef.current) syncAgainRef.current = true; else await syncOfflineData(userId);} : undefined}
                     route={activeRoute}
                     marmorarias={marmorarias}
                     company={company}
@@ -1549,6 +1547,7 @@ export default function App() {
         company={company}
         home={home}
         canManageWebhook={profile.id === THIAGO_USER_ID && profile.role === 'admin'}
+        canManageTimingWebhook={profile.role === 'admin'}
         onClose={() => setSettingsOpen(false)}
         onSaveCompany={(next) => void handleSaveCompany(next)}
         onSaveHome={(next) => void handleSaveHome(next)}
