@@ -7,11 +7,12 @@ const tools=[{
   annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false}
 },{
   name:'enviar_horarios_da_rota',
-  description:'Envia os horários automaticamente ao app depois de montar ou recalcular. Na montagem, envie planned_at e predicted_at iguais. No recálculo, envie só predicted_at das paradas restantes. Inclua a previsão da volta à empresa. Não use a margem entre parênteses.',
+  description:'Envia previsões e/ou horários reais ao app. Para horários reais, use saida_empresa_at, chegada_at e saida_at em cada parada, chegada_empresa_at e finalizada_at. Todos devem estar em ISO 8601 com fuso; não use a margem entre parênteses.',
   inputSchema:{type:'object',additionalProperties:false,required:['route_id','calculated_at'],
     properties:{route_id:{type:'string'},calculated_at:schemaTime,
+      saida_empresa_at:schemaTime,chegada_empresa_at:schemaTime,finalizada_at:schemaTime,
       retorno:{type:'object',additionalProperties:false,required:['predicted_at'],properties:forecast},
-      paradas:{type:'array',maxItems:300,items:{type:'object',additionalProperties:false,required:['stop_id','predicted_at'],properties:{stop_id:{type:'string'},...forecast}}}
+      paradas:{type:'array',maxItems:300,items:{type:'object',additionalProperties:false,required:['stop_id'],properties:{stop_id:{type:'string'},...forecast,chegada_at:schemaTime,saida_at:schemaTime}}}
     }},
   annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false}
 }];
