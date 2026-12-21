@@ -24,4 +24,8 @@ Deno.serve(createTimingHandler({
     const {data,error}=await db.rpc('apply_route_timing',payload);
     return {data,errorCode:error?.code};
   } : undefined,
+  applyExecution: db ? async(payload) => {
+    const {data,error}=await db.rpc('apply_route_execution_timing',payload);
+    return {data,errorCode:error?.code};
+  } : undefined,
 }));
