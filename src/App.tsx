@@ -317,6 +317,8 @@ export default function App() {
       .on('postgres_changes', {event: '*', schema: 'public', table: 'marmorarias'}, requestRefresh)
       .on('postgres_changes', {event: '*', schema: 'public', table: 'routes'}, requestRefresh)
       .on('postgres_changes', {event: '*', schema: 'public', table: 'route_stops'}, requestRefresh)
+      .on('postgres_changes', {event: '*', schema: 'public', table: 'route_timing'}, requestRefresh)
+      .on('postgres_changes', {event: '*', schema: 'public', table: 'route_stop_timing'}, requestRefresh)
       .on('postgres_changes', {event: '*', schema: 'public', table: 'whatsapp_templates'}, requestRefresh)
       .on('postgres_changes', {event: '*', schema: 'public', table: 'app_settings'}, requestRefresh)
       .subscribe();
@@ -1352,6 +1354,7 @@ export default function App() {
 
               {activeTab === 'hoje' && (
                 <TodayRouteView
+                  onTimingImported={profile.role === 'admin' && isOnline && userId ? async () => {if (syncingRef.current) syncAgainRef.current = true; else await syncOfflineData(userId);} : undefined}
                   routes={routes}
                   marmorarias={marmorarias}
                   company={company}
@@ -1385,6 +1388,7 @@ export default function App() {
               {activeTab === 'rotas' && activeRoute && (
                 <Suspense fallback={<ViewLoading />}>
                   <RouteDetailView
+                    onTimingImported={profile.role === 'admin' && isOnline && userId ? async () => {if (syncingRef.current) syncAgainRef.current = true; else await syncOfflineData(userId);} : undefined}
                     route={activeRoute}
                     marmorarias={marmorarias}
                     company={company}

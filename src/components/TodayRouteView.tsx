@@ -1,3 +1,5 @@
+import {TimingBadge} from './TimingBadge.tsx';
+import {TimingImport} from './TimingImport.tsx';
 import {CalendarDays, Check, GripVertical, MapPin, Navigation, Phone, Plus, Trash2, X} from 'lucide-react';
 import {Reorder, useDragControls} from 'motion/react';
 import {useEffect, useMemo, useRef, useState} from 'react';
@@ -20,6 +22,7 @@ interface TodayRouteViewProps {
   onCancelStop: (routeId: string, stopId: string, sendNotice: boolean) => void;
   onRemoveStop: (routeId: string, stopId: string) => Promise<void>;
   canDelete: boolean;
+  onTimingImported?: () => Promise<void>;
   canSendCancellationNotice: boolean;
   onOpenWhatsApp: (stop: RouteStop) => void;
   onSelectDestination: (routeId: string, stopId: string, forceSelect?: boolean) => void;
@@ -100,6 +103,7 @@ function TodayDraggableStop({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          <TimingBadge timing={stop.status === 'nao_entregue' ? undefined : stop.timing} finished={stop.status === 'concluida'} label="Parada" />
           <button
             type="button"
             onClick={() => onOpenWhatsApp(stop)}
@@ -202,6 +206,7 @@ export function TodayRouteView({
   onUpdateStopStatus,
   onCancelStop,
   onRemoveStop,
+  onTimingImported,
   canDelete,
   canSendCancellationNotice,
   onOpenWhatsApp,
@@ -300,6 +305,13 @@ export function TodayRouteView({
 
   return (
     <section className="mx-auto max-w-2xl space-y-4 pb-24">
+      {onTimingImported && <TimingImport key={route.id} route={route} onSaved={onTimingImported} />}
+      {route.returnTiming && (
+        <div className="flex items-center justify-between gap-2 px-1">
+          <h2 className="min-w-0 truncate text-sm font-semibold text-[#f3f5f2]">{route.nome} <span className="text-[#9aa59c]">· {route.stops.length} {route.stops.length === 1 ? 'parada' : 'paradas'}</span></h2>
+          <TimingBadge timing={route.returnTiming} finished={route.status === 'finalizada'} label="Retorno à empresa" />
+        </div>
+      )}
       {orderedPending.length > 0 && (
         <div className="space-y-2">
           <h2 className="px-1 text-sm font-semibold text-[#d5dcd4]">Paradas da rota</h2>

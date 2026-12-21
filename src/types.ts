@@ -16,7 +16,14 @@ export interface Marmoraria {
   updatedAt: string;
 }
 
+export interface Timing {
+  planned: string | null;
+  predicted: string | null;
+  actual: string | null;
+}
+
 export interface RouteStop {
+  timing?: Timing;
   stopId: string;
   marmorariaId: string;
   nome: string;
@@ -29,6 +36,7 @@ export interface RouteStop {
 }
 
 export interface RoutePlan {
+  returnTiming?: Timing;
   id: string;
   nome: string;
   stops: RouteStop[];

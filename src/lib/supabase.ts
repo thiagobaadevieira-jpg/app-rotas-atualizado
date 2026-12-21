@@ -84,16 +84,39 @@ export async function loadAppBootstrap(userId: string): Promise<{profile: Profil
   if (!payload?.profile || payload.profile.id !== userId || !payload.profile.active) {
     throw new Error('Usuário sem acesso ativo ao aplicativo.');
   }
-  return {
-    profile: payload.profile,
-    data: appDataFromRows(
+  const data = appDataFromRows(
       payload.marmorarias || [],
       payload.routes || [],
       payload.stops || [],
       payload.templates || [],
       payload.settings || null,
-    ),
-  };
+  );
+  // Route and stop badges share the same snapshot in all views. This is optional
+  // during rollout; unavailable timing data must not block route access.
+  try {
+    const ids = data.routes.map((route) => route.id);
+    for (let start = 0; start < ids.length; start += 40) {
+      const batch = ids.slice(start, start + 40);
+      const [routeResult, stopResult] = await Promise.all([
+        client().from('route_timing').select('route_id,planned_return_at,predicted_return_at,actual_return_at').in('route_id', batch),
+        client().from('route_stop_timing').select('route_id,stop_id,planned_at,predicted_at,actual_at').in('route_id', batch),
+      ]);
+      if (routeResult.error || stopResult.error) break;
+      const returns = new Map(routeResult.data.map((row) => [row.route_id, row]));
+      const arrivals = new Map(stopResult.data.map((row) => [JSON.stringify([row.route_id,row.stop_id]), row]));
+      for (const route of data.routes.slice(start, start + 40)) {
+        const row = returns.get(route.id);
+        if (row) route.returnTiming = {planned: row.planned_return_at, predicted: row.predicted_return_at, actual: row.actual_return_at};
+        for (const stop of route.stops) {
+          const timing = arrivals.get(JSON.stringify([route.id,stop.stopId]));
+          if (timing) stop.timing = {planned: timing.planned_at, predicted: timing.predicted_at, actual: timing.actual_at};
+        }
+      }
+    }
+  } catch {
+    // The existing bootstrap result remains usable.
+  }
+  return {profile: payload.profile, data};
 }
 
 export async function saveMarmoraria(m: Marmoraria) {

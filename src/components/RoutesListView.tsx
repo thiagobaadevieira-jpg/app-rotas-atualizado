@@ -1,3 +1,4 @@
+import {TimingBadge} from './TimingBadge.tsx';
 import {Plus, Route as RouteIcon} from 'lucide-react';
 import {getArrivedStopId} from '../types.ts';
 import type {CompanyLocation, RoutePlan} from '../types.ts';
@@ -79,6 +80,7 @@ export function RoutesListView({
                       </p>
                     ) : null}
                   </div>
+                  <TimingBadge timing={route.returnTiming} finished={route.status === 'finalizada'} label="Retorno à empresa" />
                 </button>
               </li>
             );

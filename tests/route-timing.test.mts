@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url);
+const {PGlite}=require(join(process.env.ROTA_TEST_MODULES??'.','@electric-sql','pglite'));
+const db=new PGlite();
+try{
+ await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
+ create schema auth; create schema app_private;
+ create function auth.role() returns text language sql stable as $$ select current_setting('request.jwt.claim.role',true) $$;
+ create function app_private."current_role"() returns text language sql stable as $$ select current_setting('test.profile_role',true) $$;
+ grant usage on schema auth to anon, authenticated, service_role;
+ create table public.routes(id text primary key, created_at timestamptz not null, status text not null);
+ create table public.route_stops(stop_id text primary key,route_id text references public.routes(id) on delete cascade,status text not null,updated_at timestamptz);
+ alter table public.routes enable row level security;
+ alter table public.route_stops enable row level security;
+ grant select on public.routes, public.route_stops to authenticated,service_role;
+ create policy test_routes on public.routes for select to authenticated using(id='route-a');
+ create policy test_stops on public.route_stops for select to authenticated using(route_id='route-a');
+ insert into public.routes values('route-a','2026-12-21T12:00:00Z','em_andamento'),
+   ('route-b','2026-12-21T12:00:00Z','em_andamento'),('route-c','2026-12-21T23:00:00Z','planejada');
+ insert into public.route_stops values ('stop-a','route-a','pendente',null),('stop-b','route-b','pendente',null),
+   ('stop-c','route-a','pendente',null),('night-a','route-c','pendente',null),('night-b','route-c','pendente',null);
+ create publication supabase_realtime;`);
+ await db.exec(readFileSync(new URL('../supabase/migrations/20261221121800_route_timing.sql',import.meta.url),'utf8'));
+ const row=async (q)=> (await db.query(q)).rows[0];
+ const claim=async(profile,role='authenticated')=>{
+   await db.exec('reset role');
+   await db.query("select set_config('request.jwt.claim.role',$1,false),set_config('test.profile_role',$2,false)",[role,profile]);
+   await db.exec('set role '+role);
+ };
+ const submit=async(id,ret,stops)=> (await db.query('select public.import_route_timing($1,$2,$3) as r',[id,ret,JSON.stringify(stops.map(([stop_id,time])=>({stop_id,time})))] )).rows[0].r;
+ await claim('driver');
+ await assert.rejects(()=>submit('route-a','11:20',[['stop-a','08:42']]),/Apenas administradores/);
+ await claim('admin','anon');
+ await assert.rejects(()=>submit('route-a','11:20',[['stop-a','08:42']]),/permission denied/);
+ await claim('admin');
+ await assert.rejects(()=>submit('route-a','11:20',[['stop-a','08:42'],['stop-b','08:50']]),/não pertence/);
+ assert.equal(Number((await row('select count(*) n from public.route_stop_timing')).n),0);
+ await assert.rejects(()=>submit('route-a','11:20',[['stop-a','08:42 (08:57)']]),/inválida/);
+ assert.deepEqual(await submit('route-a','11:16',[['stop-a','08:42'],['stop-c','09:23']]),{ok:true,stops:2,return_imported:true});
+ assert.equal(Number((await row('select extract(epoch from (predicted_return_at-planned_return_at)) delta from public.route_timing')).delta),0);
+ assert.equal(new Date((await row("select planned_at from public.route_stop_timing where stop_id='stop-a'")).planned_at).toISOString(),'2026-12-21T11:42:00.000Z');
+ assert.deepEqual(await submit('route-a','11:21',[['stop-a','08:37'],['stop-c','09:28']]),{ok:true,stops:2,return_imported:true});
+ assert.equal(Number((await row('select extract(epoch from (predicted_return_at-planned_return_at))/60 delta from public.route_timing')).delta),5);
+ assert.equal(Number((await row("select extract(epoch from (predicted_at-planned_at))/60 delta from public.route_stop_timing where stop_id='stop-a'")).delta),-5);
+ assert.equal(Number((await row("select extract(epoch from (predicted_at-planned_at))/60 delta from public.route_stop_timing where stop_id='stop-c'")).delta),5);
+ await assert.rejects(()=>db.exec("update public.route_timing set predicted_return_at=null"),/permission denied/);
+ await db.exec("reset role; update public.route_stops set status='concluida',updated_at='2026-12-21T11:45:00Z' where stop_id='stop-a'");
+ assert.equal(Number((await row("select extract(epoch from (actual_at-planned_at))/60 delta from public.route_stop_timing where stop_id='stop-a'")).delta),3);
+ await claim('admin');
+ await assert.rejects(()=>submit('route-a','11:35',[['stop-a','08:35']]),/deixou de estar pendente/);
+ assert.equal(Number((await row('select extract(epoch from (predicted_return_at-planned_return_at))/60 delta from public.route_timing')).delta),5);
+ await submit('route-c','00:30',[['night-a','23:55'],['night-b','00:12']]);
+ assert.equal(Number((await row('select count(*) n from public.route_timing')).n),1,'RLS denies other route visibility');
+ await db.exec('reset role');
+ assert.equal(new Date((await row("select planned_return_at from public.route_timing where route_id='route-c'")).planned_return_at).toISOString(),'2026-12-22T03:30:00.000Z');
+ assert.equal(Number((await row("select count(*) n from pg_publication_tables where pubname='supabase_realtime'")).n),2);
+ console.log('PASS: admin-only, read policy, no direct writes, exact stop ownership, atomic errors, first baseline, recalc +5/-5, real completion, São Paulo midnight and realtime.');
+}finally{await db.close();}
