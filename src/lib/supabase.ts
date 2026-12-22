@@ -103,11 +103,13 @@ export async function loadAppBootstrap(userId: string): Promise<{profile: Profil
         client().from('route_execution_timing').select('route_id,departed_company_at,arrived_company_at,finished_at').in('route_id', batch),
         client().from('route_stop_execution_timing').select('route_id,stop_id,arrived_at,departed_at').in('route_id', batch),
       ]);
-      if (routeResult.error || stopResult.error || executionRouteResult.error || executionStopResult.error) break;
+      if (routeResult.error || stopResult.error) break;
       const returns = new Map(routeResult.data.map((row) => [row.route_id, row]));
       const arrivals = new Map(stopResult.data.map((row) => [JSON.stringify([row.route_id,row.stop_id]), row]));
-      const routeExecutions = new Map(executionRouteResult.data.map((row) => [row.route_id, row]));
-      const stopExecutions = new Map(executionStopResult.data.map((row) => [JSON.stringify([row.route_id,row.stop_id]), row]));
+      const routeExecutions = executionRouteResult.error
+        ? new Map() : new Map(executionRouteResult.data.map((row) => [row.route_id, row]));
+      const stopExecutions = executionStopResult.error
+        ? new Map() : new Map(executionStopResult.data.map((row) => [JSON.stringify([row.route_id,row.stop_id]), row]));
       for (const route of data.routes.slice(start, start + 40)) {
         const row = returns.get(route.id);
         if (row) {
