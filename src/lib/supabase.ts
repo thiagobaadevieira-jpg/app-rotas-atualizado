@@ -98,7 +98,7 @@ export async function loadAppBootstrap(userId: string): Promise<{profile: Profil
     for (let start = 0; start < ids.length; start += 40) {
       const batch = ids.slice(start, start + 40);
       const [routeResult, stopResult, executionRouteResult, executionStopResult] = await Promise.all([
-        client().from('route_timing').select('route_id,planned_return_at,predicted_return_at,actual_return_at').in('route_id', batch),
+        client().from('route_timing').select('route_id,planned_return_at,predicted_return_at,actual_return_at,calculated_at').in('route_id', batch),
         client().from('route_stop_timing').select('route_id,stop_id,planned_at,predicted_at,actual_at').in('route_id', batch),
         client().from('route_execution_timing').select('route_id,departed_company_at,arrived_company_at,finished_at').in('route_id', batch),
         client().from('route_stop_execution_timing').select('route_id,stop_id,arrived_at,departed_at').in('route_id', batch),
@@ -110,7 +110,10 @@ export async function loadAppBootstrap(userId: string): Promise<{profile: Profil
       const stopExecutions = new Map(executionStopResult.data.map((row) => [JSON.stringify([row.route_id,row.stop_id]), row]));
       for (const route of data.routes.slice(start, start + 40)) {
         const row = returns.get(route.id);
-        if (row) route.returnTiming = {planned: row.planned_return_at, predicted: row.predicted_return_at, actual: row.actual_return_at};
+        if (row) {
+          route.returnTiming = {planned: row.planned_return_at, predicted: row.predicted_return_at, actual: row.actual_return_at};
+          route.departureAt = row.calculated_at;
+        }
         const execution = routeExecutions.get(route.id);
         if (execution) route.executionTiming = {
           departedCompanyAt: execution.departed_company_at,
