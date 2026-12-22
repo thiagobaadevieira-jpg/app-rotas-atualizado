@@ -67,6 +67,10 @@ function TodayDraggableStop({
   const dragControls = useDragControls();
   const mapsHref = buildSingleStopGoogleMapsUrl(stop, userPosition);
   const mapsFallbackHref = buildSingleStopGoogleMapsWebUrl(stop, userPosition);
+  const plannedAt = displayRouteTime(stop.timing?.planned);
+  const predictedAt = displayRouteTime(stop.timing?.predicted);
+  const arrivedAt = displayRouteTime(stop.executionTiming?.arrivedAt);
+  const departedAt = displayRouteTime(stop.executionTiming?.departedAt);
 
   return (
     <Reorder.Item
@@ -97,6 +101,22 @@ function TodayDraggableStop({
               {stop.nome}
               <span className="ml-1 font-normal text-[#9aa59c]">· {stop.cidade}</span>
             </p>
+            {(plannedAt || arrivedAt || departedAt) && (
+              <p className="mt-0.5 text-[10px] font-semibold tabular-nums text-[#baff27]">
+                {arrivedAt || departedAt ? (
+                  <>
+                    {arrivedAt && <>Chegada {arrivedAt}</>}
+                    {arrivedAt && departedAt && <span className="text-[#69756d]"> · </span>}
+                    {departedAt && <>Saída {departedAt}</>}
+                  </>
+                ) : (
+                  <>
+                    Previsto {plannedAt}
+                    {predictedAt && predictedAt !== plannedAt && <span> ({predictedAt})</span>}
+                  </>
+                )}
+              </p>
+            )}
           </div>
         </div>
 
@@ -188,6 +208,17 @@ function TodayDraggableStop({
   );
 }
 
+function displayRouteTime(value?: string | null): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleTimeString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 function localDay(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
@@ -253,6 +284,12 @@ export function TodayRouteView({
     ? home
     : route?.currentDestinationStopId === COMPANY_DESTINATION_ID ? company : null;
   const finalMapsUrl = finalDestination ? buildSingleStopGoogleMapsUrl(finalDestination, userPosition) : null;
+  const departedCompanyAt = displayRouteTime(route?.executionTiming?.departedCompanyAt || route?.departureAt);
+  const arrivedCompanyAt = displayRouteTime(route?.executionTiming?.arrivedCompanyAt);
+  const plannedCompanyArrivalAt = displayRouteTime(route?.returnTiming?.planned);
+  const predictedCompanyArrivalAt = displayRouteTime(route?.returnTiming?.predicted);
+  const companyArrivalAt = arrivedCompanyAt || plannedCompanyArrivalAt;
+  const companyArrivalForecastAt = arrivedCompanyAt ? null : predictedCompanyArrivalAt;
 
   const hasPhoneFor = (stop: RouteStop) => {
     const customer = marmorarias.find((item) => item.id === stop.marmorariaId)
@@ -302,12 +339,18 @@ export function TodayRouteView({
 
   return (
     <section className="mx-auto max-w-2xl space-y-4 pb-24">
-      {route.returnTiming && (
-        <div className="flex items-center justify-between gap-2 px-1">
+      <div className="space-y-1 px-1">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="min-w-0 truncate text-sm font-semibold text-[#f3f5f2]">{route.nome} <span className="text-[#9aa59c]">· {route.stops.length} {route.stops.length === 1 ? 'parada' : 'paradas'}</span></h2>
-          <TimingBadge timing={route.returnTiming} finished={route.status === 'finalizada'} label="Retorno à empresa" />
+          {route.returnTiming && <TimingBadge timing={route.returnTiming} finished={route.status === 'finalizada'} label="Retorno à empresa" />}
         </div>
-      )}
+        {departedCompanyAt && (
+          <div className="flex items-center justify-between rounded-lg border border-[#baff27]/35 bg-[#101b10] px-2.5 py-2">
+            <span className="text-[11px] font-semibold text-[#baff27]">Saída da empresa</span>
+            <time className="text-sm font-extrabold tabular-nums text-[#f3f5f2]">{departedCompanyAt}</time>
+          </div>
+        )}
+      </div>
       {orderedPending.length > 0 && (
         <div className="space-y-2">
           <h2 className="px-1 text-sm font-semibold text-[#d5dcd4]">Paradas da rota</h2>
@@ -349,6 +392,15 @@ export function TodayRouteView({
               />
             ))}
           </Reorder.Group>
+        </div>
+      )}
+
+      {companyArrivalAt && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[#baff27]/45 bg-[#182118] px-3.5 py-3">
+          <span className="text-sm font-bold text-[#f3f5f2]">Chegada na empresa</span>
+          <time className="text-base font-extrabold tabular-nums text-[#baff27]">
+            {companyArrivalAt}{companyArrivalForecastAt && companyArrivalForecastAt !== companyArrivalAt && <span> ({companyArrivalForecastAt})</span>}
+          </time>
         </div>
       )}
 
