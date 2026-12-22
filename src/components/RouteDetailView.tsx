@@ -162,6 +162,8 @@ function DraggableStopItem({
   const mapsFallbackHref = buildSingleStopGoogleMapsWebUrl(stop, userPosition);
   const arrivedAt = displayOperationTime(stop.executionTiming?.arrivedAt);
   const departedAt = displayOperationTime(stop.executionTiming?.departedAt);
+  const plannedAt = displayOperationTime(stop.timing?.planned);
+  const predictedAt = displayOperationTime(stop.timing?.predicted);
 
   return (
     <Reorder.Item
@@ -194,11 +196,20 @@ function DraggableStopItem({
               {stop.nome}
               <span className="ml-1 font-normal text-[#9aa59c]">· {stop.cidade}</span>
             </p>
-            {(arrivedAt || departedAt) && (
+            {(arrivedAt || departedAt || plannedAt) && (
               <p className="mt-0.5 text-[10px] font-semibold tabular-nums text-[#baff27]">
-                {arrivedAt && <>Chegada {arrivedAt}</>}
-                {arrivedAt && departedAt && <span className="text-[#69756d]"> · </span>}
-                {departedAt && <>Saída {departedAt}</>}
+                {arrivedAt || departedAt ? (
+                  <>
+                    {arrivedAt && <>Chegada {arrivedAt}</>}
+                    {arrivedAt && departedAt && <span className="text-[#69756d]"> · </span>}
+                    {departedAt && <>Saída {departedAt}</>}
+                  </>
+                ) : (
+                  <>
+                    Previsto {plannedAt}
+                    {predictedAt && predictedAt !== plannedAt && <span> ({predictedAt})</span>}
+                  </>
+                )}
               </p>
             )}
           </div>
@@ -437,8 +448,12 @@ export function RouteDetailView({
   const finalDestination = homeIsCurrent && home ? home : company || home;
   const finalDestinationType: FinalDestinationType = homeIsCurrent && home ? 'home' : 'factory';
   const finalDestinationIsCurrent = companyIsCurrent || homeIsCurrent;
-  const departedCompanyAt = displayOperationTime(route.executionTiming?.departedCompanyAt);
+  const departedCompanyAt = displayOperationTime(route.executionTiming?.departedCompanyAt || route.departureAt);
   const arrivedCompanyAt = displayOperationTime(route.executionTiming?.arrivedCompanyAt);
+  const plannedCompanyArrivalAt = displayOperationTime(route.returnTiming?.planned);
+  const predictedCompanyArrivalAt = displayOperationTime(route.returnTiming?.predicted);
+  const companyArrivalAt = arrivedCompanyAt || plannedCompanyArrivalAt;
+  const companyArrivalForecastAt = arrivedCompanyAt ? null : predictedCompanyArrivalAt;
 
   const openStopInMaps = (stop: RouteStop) => {
     onSelectDestination(route.id, stop.stopId, true);
@@ -1044,10 +1059,12 @@ export function RouteDetailView({
             </>
           )}
         </div>
-      {arrivedCompanyAt && (
+      {companyArrivalAt && (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-[#baff27]/45 bg-[#182118] px-3.5 py-3">
           <span className="text-sm font-bold text-[#f3f5f2]">Chegada na empresa</span>
-          <time className="text-base font-extrabold tabular-nums text-[#baff27]">{arrivedCompanyAt}</time>
+          <time className="text-base font-extrabold tabular-nums text-[#baff27]">
+            {companyArrivalAt}{companyArrivalForecastAt && companyArrivalForecastAt !== companyArrivalAt && <span> ({companyArrivalForecastAt})</span>}
+          </time>
         </div>
       )}
       {cancelPrompt === 'route' && (
