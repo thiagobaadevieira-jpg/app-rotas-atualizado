@@ -49,6 +49,7 @@ export interface RouteStop {
 
 export interface RoutePlan {
   returnTiming?: Timing;
+  departureAt?: string | null;
   executionTiming?: RouteExecutionTiming;
   id: string;
   nome: string;
